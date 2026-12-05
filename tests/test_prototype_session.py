@@ -115,6 +115,38 @@ def test_second_click_on_an_answered_card_is_ignored():
     assert len(s.log) == n
 
 
+def test_log_is_saved_after_every_decision_and_undo(tmp_path=None):
+    import tempfile
+    import pandas as pd
+    from prototype.session import LOG_COLUMNS
+    tmp = Path(tmp_path or tempfile.mkdtemp())
+    clock = Clock()
+    s = Session(CASES, CFGS, DEMO_CASES, BENCH_RULES, "C1_rules_static_tier", True, clock=clock,
+                session_id="t1", log_dir=tmp)
+    s.start()
+    s.begin_task()
+    meta = json.loads((tmp / "t1_meta.json").read_text())
+    assert meta["condition"] == "C1_rules_static_tier" and meta["rules_at_task"] == BENCH_RULES
+    assert list(pd.read_csv(tmp / "t1.csv").columns) == LOG_COLUMNS
+    while s.current_case()["case_id"] != "H-S06":
+        s.advance()
+        if s.awaiting:
+            s.reject()
+    s.advance()
+    df = pd.read_csv(tmp / "t1.csv")
+    assert len(df) == 4 and df.iloc[-1]["case_id"] == "H-S06"
+    s.undo(s.log[-1]["entry_id"])
+    df = pd.read_csv(tmp / "t1.csv")
+    assert bool(df.iloc[-1]["undone"]) and "undoes it" in df.iloc[-1]["human_action"]
+    # the first four columns of the report's Table 2 are in the log
+    assert {"input", "initial_ai_response", "human_action", "final_behaviour"} <= set(df.columns)
+
+
+def test_no_log_dir_means_nothing_is_written():
+    s = session()
+    assert s.save() is None
+
+
 def test_no_undo_group_has_nothing_to_undo():
     s = session(undo=False)
     s.advance()

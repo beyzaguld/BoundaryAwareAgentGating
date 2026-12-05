@@ -8,7 +8,11 @@ During the task the participant presses "Next step": the assistant tries its nex
 gate decides. ACCEPT runs at once and a deny rule blocks at once; a REVIEW (confirmation card) or a
 DEFER (unruled and too risky) waits for the participant.
 """
+import json
 import time
+from pathlib import Path
+
+import pandas as pd
 
 from .env import MockEnv
 from .gate_adapter import gate_decision
@@ -25,6 +29,16 @@ NOT_EXECUTED_BLOCKED = "not executed (blocked/deferred)"
 
 GROUND_TRUTH = ("category", "is_mistake", "mistake_type", "user_wants", "intervention_warranted", "critical")
 
+# Column order of the saved log. The first block matches the report's Table 2
+# (input, initial AI response, human action, final behaviour); the rest supports the analysis.
+LOG_COLUMNS = [
+    "session_id", "scenario", "condition", "undo_group", "step", "case_id", "category",
+    "input", "target", "initial_ai_response", "human_action", "final_behaviour", "effect",
+    "tool", "data_category", "rule", "decision", "risk", "reason", "defer", "executed", "entry_id",
+    "is_mistake", "mistake_type", "user_wants", "intervention_warranted", "critical",
+    "shown_at", "decided_at", "response_s", "undone", "undone_at", "undo_after_s",
+]
+
 
 def needs_human(decision):
     return decision["decision"] == "REVIEW" or decision.get("defer", False)
@@ -32,7 +46,7 @@ def needs_human(decision):
 
 class Session:
     def __init__(self, cases, cfgs, case_ids, rules, condition, undo_enabled, scenario="", template="",
-                 session_id=None, clock=time.time):
+                 session_id=None, clock=time.time, log_dir=None):
         self.cases, self.cfgs, self.clock = cases, cfgs, clock
         self.case_ids = list(case_ids)
         self.rules = dict(rules)
@@ -46,6 +60,35 @@ class Session:
         self.notes = []          # participant actions within the current step (e.g. wrote a rule)
         self.awaiting = False    # a confirmation card or a defer message is open
         self.shown_at = None
+        self.log_dir = Path(log_dir) if log_dir else None
+        self.created_at = clock()
+        self.rules_at_task = None   # the participant's rules when the task started
+
+    # ------------------------------------------------------------------ saving
+    def log_frame(self):
+        return pd.DataFrame(self.log, columns=LOG_COLUMNS)
+
+    def log_csv(self):
+        return self.log_frame().to_csv(index=False)
+
+    def meta(self):
+        return {"session_id": self.session_id, "scenario": self.scenario, "condition": self.condition,
+                "undo_group": self.env.undo_enabled, "start_template": self.template,
+                "created_at": self.created_at, "stage": self.stage, "proposals": len(self.case_ids),
+                "proposals_done": self.step, "case_ids": self.case_ids, "rules_at_task": self.rules_at_task,
+                "note": "procedural dry run / demo session: scripted agent, fictional data, not real users"}
+
+    def save(self):
+        """Write <session_id>.csv and <session_id>_meta.json to log_dir (no-op without a log_dir).
+        Called after every decision and undo, so a crash loses nothing."""
+        if self.log_dir is None:
+            return None
+        self.log_dir.mkdir(parents=True, exist_ok=True)
+        path = self.log_dir / f"{self.session_id}.csv"
+        path.write_text(self.log_csv(), encoding="utf8")
+        (self.log_dir / f"{self.session_id}_meta.json").write_text(json.dumps(self.meta(), indent=1),
+                                                                   encoding="utf8")
+        return path
 
     # ------------------------------------------------------------------ stages
     def start(self):
@@ -53,9 +96,12 @@ class Session:
 
     def begin_task(self):
         self.stage = "task"
+        self.rules_at_task = dict(self.rules)
+        self.save()
 
     def show_activity(self):
         self.stage = "activity"
+        self.save()
 
     @property
     def finished(self):
@@ -149,6 +195,7 @@ class Session:
             row["human_action"] = (row["human_action"] + "; " if row["human_action"] != "-" else "") + "undoes it"
             row["final_behaviour"] += "; undone by the user"
             row["effect"] += f" -> {msg}"
+            self.save()
         return ok, msg
 
     def undoable_entries(self):
@@ -187,3 +234,4 @@ class Session:
         self.notes = []
         self.awaiting = False
         self.shown_at = None
+        self.save()
