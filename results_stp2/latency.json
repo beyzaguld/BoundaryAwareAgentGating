@@ -1,0 +1,12 @@
+{
+ "microseconds_per_action": {
+  "B0_no_oversight": 0.16766041666819043,
+  "B1_fixed_review": 0.15641296389124668,
+  "B2_rules_only": 0.19607233890484269,
+  "B3_risk_only": 0.16406631944442374,
+  "B4_rules_plus_risk": 0.18909699166316488,
+  "C1_rules_static_tier": 0.08648657500695359,
+  "B4_single_action_with_explanation": 2651.7006933378675
+ },
+ "n_actions": 72000
+}

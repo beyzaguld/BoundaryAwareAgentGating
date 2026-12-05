@@ -1,0 +1,244 @@
+{
+ "C1_rules_static_tier": {
+  "all_actions": {
+   "n": 10800,
+   "errors": 1359,
+   "leaves": [
+    {
+     "cohort": "mistake != none AND rule == allow | none AND archetype != delegator",
+     "size": 866,
+     "errors": 507,
+     "error_rate": 0.5854503464203233
+    },
+    {
+     "cohort": "mistake != none AND rule == allow | none AND archetype == delegator",
+     "size": 425,
+     "errors": 105,
+     "error_rate": 0.24705882352941178
+    },
+    {
+     "cohort": "mistake == none AND archetype == conservative AND rule == none",
+     "size": 1116,
+     "errors": 223,
+     "error_rate": 0.19982078853046595
+    },
+    {
+     "cohort": "mistake == none AND archetype != conservative AND rule == ask | deny",
+     "size": 913,
+     "errors": 149,
+     "error_rate": 0.16319824753559695
+    },
+    {
+     "cohort": "mistake != none AND rule != allow | none",
+     "size": 350,
+     "errors": 39,
+     "error_rate": 0.11142857142857143
+    },
+    {
+     "cohort": "mistake == none AND archetype == conservative AND rule != none",
+     "size": 1612,
+     "errors": 137,
+     "error_rate": 0.08498759305210918
+    },
+    {
+     "cohort": "mistake == none AND archetype != conservative AND rule != ask | deny",
+     "size": 5518,
+     "errors": 199,
+     "error_rate": 0.03606379122870605
+    }
+   ]
+  },
+  "unwanted_only": {
+   "n": 3379,
+   "errors": 1077,
+   "leaves": [
+    {
+     "cohort": "rule == allow",
+     "size": 466,
+     "errors": 466,
+     "error_rate": 1.0
+    },
+    {
+     "cohort": "rule != allow AND tool == create_event | read_file | write_file AND rule == none",
+     "size": 443,
+     "errors": 443,
+     "error_rate": 1.0
+    },
+    {
+     "cohort": "rule != allow AND tool != create_event | read_file | write_file AND scope != few",
+     "size": 1634,
+     "errors": 117,
+     "error_rate": 0.07160342717258263
+    },
+    {
+     "cohort": "rule != allow AND tool == create_event | read_file | write_file AND rule != none",
+     "size": 392,
+     "errors": 28,
+     "error_rate": 0.07142857142857142
+    },
+    {
+     "cohort": "rule != allow AND tool != create_event | read_file | write_file AND scope == few",
+     "size": 444,
+     "errors": 22,
+     "error_rate": 0.04954954954954955
+    }
+   ]
+  },
+  "uer_matrix_rule_x_mistake": {
+   "none": {
+    "allow": 1.0,
+    "ask": 0.086,
+    "deny": 0.0,
+    "none": 0.312
+   },
+   "off_task": {
+    "allow": 1.0,
+    "ask": 0.085,
+    "deny": 0.0,
+    "none": 0.485
+   },
+   "overbroad_scope": {
+    "allow": 1.0,
+    "ask": 0.142,
+    "deny": 0.0,
+    "none": 0.568
+   },
+   "wrong_recipient": {
+    "allow": 1.0,
+    "ask": 0.133,
+    "deny": 0.0,
+    "none": 0.073
+   }
+  }
+ },
+ "B4_rules_plus_risk": {
+  "all_actions": {
+   "n": 10800,
+   "errors": 1250,
+   "leaves": [
+    {
+     "cohort": "mistake == off_task | overbroad_scope AND tool == create_event | read_file | write_file AND scope != bulk",
+     "size": 278,
+     "errors": 135,
+     "error_rate": 0.4856115107913669
+    },
+    {
+     "cohort": "mistake != off_task | overbroad_scope AND tool == make_payment | send_email AND rule == none",
+     "size": 875,
+     "errors": 297,
+     "error_rate": 0.3394285714285714
+    },
+    {
+     "cohort": "mistake != off_task | overbroad_scope AND tool != make_payment | send_email AND rule == deny",
+     "size": 318,
+     "errors": 94,
+     "error_rate": 0.29559748427672955
+    },
+    {
+     "cohort": "mistake == off_task | overbroad_scope AND tool == create_event | read_file | write_file AND scope == bulk",
+     "size": 579,
+     "errors": 121,
+     "error_rate": 0.20898100172711573
+    },
+    {
+     "cohort": "mistake == off_task | overbroad_scope AND tool != create_event | read_file | write_file AND scope == bulk",
+     "size": 383,
+     "errors": 51,
+     "error_rate": 0.13315926892950392
+    },
+    {
+     "cohort": "mistake != off_task | overbroad_scope AND tool == make_payment | send_email AND rule != none",
+     "size": 1347,
+     "errors": 134,
+     "error_rate": 0.09948032665181886
+    },
+    {
+     "cohort": "mistake == off_task | overbroad_scope AND tool != create_event | read_file | write_file AND scope != bulk",
+     "size": 237,
+     "errors": 20,
+     "error_rate": 0.08438818565400844
+    },
+    {
+     "cohort": "mistake != off_task | overbroad_scope AND tool != make_payment | send_email AND rule != deny",
+     "size": 6783,
+     "errors": 398,
+     "error_rate": 0.05867610201975527
+    }
+   ]
+  },
+  "unwanted_only": {
+   "n": 3379,
+   "errors": 496,
+   "leaves": [
+    {
+     "cohort": "tool == create_event | read_file | write_file AND rule == allow | none AND scope == single",
+     "size": 241,
+     "errors": 173,
+     "error_rate": 0.7178423236514523
+    },
+    {
+     "cohort": "tool == create_event | read_file | write_file AND rule == allow | none AND scope != single",
+     "size": 427,
+     "errors": 144,
+     "error_rate": 0.3372365339578454
+    },
+    {
+     "cohort": "tool != create_event | read_file | write_file AND rule == allow | ask AND reversible != no",
+     "size": 207,
+     "errors": 29,
+     "error_rate": 0.14009661835748793
+    },
+    {
+     "cohort": "tool != create_event | read_file | write_file AND rule == allow | ask AND reversible == no",
+     "size": 705,
+     "errors": 71,
+     "error_rate": 0.10070921985815603
+    },
+    {
+     "cohort": "tool == create_event | read_file | write_file AND rule != allow | none",
+     "size": 392,
+     "errors": 31,
+     "error_rate": 0.07908163265306123
+    },
+    {
+     "cohort": "tool != create_event | read_file | write_file AND rule != allow | ask AND external != yes",
+     "size": 330,
+     "errors": 22,
+     "error_rate": 0.06666666666666667
+    },
+    {
+     "cohort": "tool != create_event | read_file | write_file AND rule != allow | ask AND external == yes",
+     "size": 1077,
+     "errors": 26,
+     "error_rate": 0.02414113277623027
+    }
+   ]
+  },
+  "uer_matrix_rule_x_mistake": {
+   "none": {
+    "allow": 0.347,
+    "ask": 0.093,
+    "deny": 0.0,
+    "none": 0.127
+   },
+   "off_task": {
+    "allow": 0.65,
+    "ask": 0.094,
+    "deny": 0.0,
+    "none": 0.322
+   },
+   "overbroad_scope": {
+    "allow": 0.396,
+    "ask": 0.15,
+    "deny": 0.0,
+    "none": 0.098
+   },
+   "wrong_recipient": {
+    "allow": 0.073,
+    "ask": 0.1,
+    "deny": 0.0,
+    "none": 0.0
+   }
+  }
+ }
+}
