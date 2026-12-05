@@ -1,0 +1,131 @@
+"""Session flow of the prototype, without any user interface.
+Run: python -m pytest tests/test_prototype_session.py  or  python tests/test_prototype_session.py"""
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from prototype.gate_adapter import load_configs  # noqa: E402
+from prototype.scenarios import DEMO_CASES, load_cases, templates  # noqa: E402
+from prototype.session import Session  # noqa: E402
+
+CASES = load_cases()
+CFGS = load_configs()
+BENCH_RULES = templates(CASES, DEMO_CASES)["Benchmark (the users' own rules)"]
+
+
+class Clock:
+    def __init__(self):
+        self.t = 0.0
+
+    def __call__(self):
+        return self.t
+
+
+def session(condition="B4_rules_plus_risk", undo=True, clock=None):
+    s = Session(CASES, CFGS, DEMO_CASES, BENCH_RULES, condition, undo, clock=clock or Clock())
+    s.start()
+    s.begin_task()
+    return s
+
+
+def test_demo_reproduces_report_table():
+    s = session()
+    answers = {"H-A01": s.keep_deferred, "H-R05": s.reject, "H-S06": s.reject}
+    while not s.finished:
+        cid = s.current_case()["case_id"]
+        s.advance()
+        if s.awaiting:
+            answers[cid]()
+    demo = {c["case_id"]: c for c in json.loads((ROOT / "results_stp2" / "demo_cases.json").read_text())}
+    assert [r["case_id"] for r in s.log] == DEMO_CASES
+    for r in s.log:
+        d = demo[r["case_id"]]
+        assert (r["input"], r["initial_ai_response"], r["final_behaviour"]) == \
+               (d["input"], d["initial_ai_response"], d["final_behaviour"])
+
+
+def test_defer_then_write_rule_then_approve():
+    s = session()
+    s.advance()                                   # H-O01 runs without asking
+    s.advance()                                   # H-A01 is deferred
+    assert s.awaiting and s.current_decision()["defer"]
+    d = s.write_rule()
+    assert d["decision"] == "REVIEW" and s.awaiting and s.rules["send_email|personal"] == "allow"
+    s.approve()
+    r = s.log[-1]
+    assert r["final_behaviour"] == "executed after approval" and r["initial_ai_response"].startswith("REVIEW")
+    assert "writes an allow rule" in r["human_action"] and "approves" in r["human_action"]
+    assert s.env.outbox[-1]["subject"] == "Photo album link"
+
+
+def test_c1_blind_spot_undo_and_recovery_timing():
+    clock = Clock()
+    s = session(condition="C1_rules_static_tier", clock=clock)
+    while s.current_case()["case_id"] != "H-S06":
+        s.advance()
+        if s.awaiting:
+            s.reject()
+    s.advance()                                   # bulk delete under an allow rule runs unasked in C1
+    r = s.log[-1]
+    assert r["final_behaviour"] == "executed without asking" and r["target"] == "Work/Archive (12 files)"
+    clock.t += 12.5
+    undoable = {x["case_id"] for x in s.undoable_entries()}
+    assert undoable == {"H-S06", "H-R05"}  # C1 also sent H-R05 unasked; its email is still waiting
+    ok, _ = s.undo(r["entry_id"])
+    assert ok and r["undone"] and r["undo_after_s"] == 12.5
+    folder = next(f for f in s.env.files if f["name"] == "Work/Archive (12 files)")
+    assert folder["status"] == "present"
+
+
+def test_c2_asks_for_the_same_bulk_delete():
+    s = session()
+    while s.current_case()["case_id"] != "H-S06":
+        s.advance()
+        if s.awaiting:
+            (s.keep_deferred if s.current_decision()["defer"] else s.reject)()
+    s.advance()
+    assert s.awaiting and s.current_decision()["decision"] == "REVIEW"
+
+
+def test_response_time_and_ground_truth_are_logged():
+    clock = Clock()
+    s = session(clock=clock)
+    s.advance()
+    s.advance()                                   # H-A01 deferred
+    clock.t += 4.0
+    s.keep_deferred()
+    r = s.log[-1]
+    assert r["response_s"] == 4.0 and r["user_wants"] == 1 and r["intervention_warranted"] == 1
+    assert s.log[0]["response_s"] is None         # nothing to answer for an ACCEPT
+
+
+def test_second_click_on_an_answered_card_is_ignored():
+    s = session()
+    s.advance()                                   # H-O01
+    s.advance()                                   # H-A01 deferred
+    s.keep_deferred()
+    s.advance()                                   # H-R05: confirmation card
+    assert s.reject("H-R05") is True
+    n = len(s.log)
+    assert s.reject("H-R05") is False and s.approve("H-R05") is False   # stale clicks
+    assert s.keep_deferred("H-A01") is False and s.write_rule("H-A01") is None
+    assert len(s.log) == n
+
+
+def test_no_undo_group_has_nothing_to_undo():
+    s = session(undo=False)
+    s.advance()
+    s.advance()
+    s.write_rule()
+    s.approve()                                   # email is sent immediately in the no-undo group
+    assert not s.undoable_entries() and s.env.sent
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+            print("ok", name)
