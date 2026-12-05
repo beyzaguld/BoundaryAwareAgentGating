@@ -62,6 +62,13 @@ def test_email_can_be_cancelled_only_within_the_delay():
     assert not ok and why == "email already sent"
 
 
+def test_flush_sends_every_waiting_email():
+    env = MockEnv(undo_enabled=True, clock=Clock())
+    eid, _ = env.apply(act("send_email", recipient="team"), "Agenda")
+    assert env.flush() == 1 and not env.outbox and env.sent[-1]["status"] == "sent"
+    assert not env.can_undo(eid)
+
+
 def test_no_undo_group_is_permanent():
     env = MockEnv(undo_enabled=False)
     eid, _ = env.apply(act("delete_file"), "Contract draft.docx")

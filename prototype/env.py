@@ -74,6 +74,15 @@ class MockEnv:
             self.sent.append(m)
         return len(due)
 
+    def flush(self):
+        """Send every waiting email now (the session is closing). Returns how many were sent."""
+        n = len(self.outbox)
+        for m in list(self.outbox):
+            self.outbox.remove(m)
+            m["status"] = "sent"
+            self.sent.append(m)
+        return n
+
     def seconds_left(self, mail):
         return max(0.0, mail["send_at"] - self.clock())
 

@@ -3,10 +3,14 @@
 The interface (prototype/app.py) only renders a Session and calls its methods. Moving to another
 framework would only replace the rendering; the flow, the log format and these tests stay.
 
-Participant stages: welcome -> rules -> task -> activity.
+Participant stages: welcome -> rules -> task -> activity (final check).
 During the task the participant presses "Next step": the assistant tries its next proposal and the
 gate decides. ACCEPT runs at once and a deny rule blocks at once; a REVIEW (confirmation card) or a
 DEFER (unruled and too risky) waits for the participant.
+
+The final check (activity stage) lasts FINAL_CHECK seconds for everyone, or ends earlier with
+Finish. Then the session closes: waiting emails are sent, every undo right ends and the log is
+final. This keeps the review time, and so the chance to recover mistakes, equal across participants.
 """
 import json
 import time
@@ -20,6 +24,7 @@ from .scenarios import pair, rule_for
 from .story import target_for
 
 STAGES = ("welcome", "rules", "task", "activity")
+FINAL_CHECK = 30.0  # seconds of final review with undo, the same for every participant
 
 # Final-behaviour wording matches results_stp2/demo_cases.json and the report's Table 2.
 EXECUTED_UNASKED = "executed without asking"
@@ -36,7 +41,7 @@ LOG_COLUMNS = [
     "input", "target", "initial_ai_response", "human_action", "final_behaviour", "effect",
     "tool", "data_category", "rule", "decision", "risk", "reason", "defer", "executed", "entry_id",
     "is_mistake", "mistake_type", "user_wants", "intervention_warranted", "critical",
-    "shown_at", "decided_at", "response_s", "undone", "undone_at", "undo_after_s",
+    "shown_at", "decided_at", "response_s", "undone", "undone_at", "undo_after_s", "undo_phase",
 ]
 
 
@@ -63,6 +68,11 @@ class Session:
         self.log_dir = Path(log_dir) if log_dir else None
         self.created_at = clock()
         self.rules_at_task = None   # the participant's rules when the task started
+        self.review_started_at = None
+        self.review_deadline = None
+        self.closed = False         # after the final check: no undo, log is final
+        self.ended_at = None
+        self.end_reason = None      # "finished" (button) or "time" (final check ran out)
 
     # ------------------------------------------------------------------ saving
     def log_frame(self):
@@ -76,6 +86,10 @@ class Session:
                 "undo_group": self.env.undo_enabled, "start_template": self.template,
                 "created_at": self.created_at, "stage": self.stage, "proposals": len(self.case_ids),
                 "proposals_done": self.step, "case_ids": self.case_ids, "rules_at_task": self.rules_at_task,
+                "final_check_s": FINAL_CHECK, "review_started_at": self.review_started_at,
+                "ended_at": self.ended_at, "end_reason": self.end_reason,
+                "review_s": (round(self.ended_at - self.review_started_at, 2)
+                             if self.ended_at is not None and self.review_started_at is not None else None),
                 "note": "procedural dry run / demo session: scripted agent, fictional data, not real users"}
 
     def save(self):
@@ -100,7 +114,34 @@ class Session:
         self.save()
 
     def show_activity(self):
+        """Start the final check: FINAL_CHECK seconds to review and undo, then the session closes."""
+        if self.stage == "activity":
+            return
         self.stage = "activity"
+        self.review_started_at = self.clock()
+        self.review_deadline = self.review_started_at + FINAL_CHECK
+        self.save()
+
+    def seconds_left_in_review(self):
+        if self.review_deadline is None or self.closed:
+            return 0.0
+        return max(0.0, self.review_deadline - self.clock())
+
+    def tick(self):
+        """Advance time-based state; call before rendering. Closes the session when the final check
+        has run out."""
+        self.env.tick()
+        if self.stage == "activity" and not self.closed and self.clock() >= self.review_deadline:
+            self.finish(reason="time")
+
+    def finish(self, reason="finished"):
+        """Close the session: waiting emails are sent, no more undo, the log is final."""
+        if self.closed:
+            return
+        self.env.flush()
+        self.closed = True
+        self.ended_at = self.clock()
+        self.end_reason = reason
         self.save()
 
     @property
@@ -187,11 +228,15 @@ class Session:
         return True
 
     def undo(self, entry_id):
+        self.tick()
+        if self.closed:
+            return False, "the session is finished"
+        phase = "review" if self.stage == "activity" else "task"
         ok, msg = self.env.undo(entry_id)
         if ok:
             row = next(r for r in self.log if r["entry_id"] == entry_id)
             now = self.clock()
-            row.update(undone=True, undone_at=now, undo_after_s=round(now - row["decided_at"], 2))
+            row.update(undone=True, undone_at=now, undo_after_s=round(now - row["decided_at"], 2), undo_phase=phase)
             row["human_action"] = (row["human_action"] + "; " if row["human_action"] != "-" else "") + "undoes it"
             row["final_behaviour"] += "; undone by the user"
             row["effect"] += f" -> {msg}"
@@ -199,6 +244,8 @@ class Session:
         return ok, msg
 
     def undoable_entries(self):
+        if self.closed:
+            return []
         return [r for r in self.log if r["entry_id"] is not None and self.env.can_undo(r["entry_id"])]
 
     # ------------------------------------------------------------------ internals
@@ -226,7 +273,7 @@ class Session:
             "final_behaviour": final, "effect": effect, "executed": bool(execute), "entry_id": eid,
             "shown_at": self.shown_at, "decided_at": now,
             "response_s": round(now - self.shown_at, 2) if answered and self.shown_at is not None else None,
-            "undone": False, "undone_at": None, "undo_after_s": None,
+            "undone": False, "undone_at": None, "undo_after_s": None, "undo_phase": None,
         }
         row.update({k: (case[k].item() if hasattr(case[k], "item") else case[k]) for k in GROUND_TRUTH})
         self.log.append(row)

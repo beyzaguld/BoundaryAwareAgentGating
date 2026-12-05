@@ -142,6 +142,57 @@ def test_log_is_saved_after_every_decision_and_undo(tmp_path=None):
     assert {"input", "initial_ai_response", "human_action", "final_behaviour"} <= set(df.columns)
 
 
+def finish_task(s):
+    while not s.finished:
+        s.advance()
+        if s.awaiting:
+            (s.keep_deferred if s.current_decision()["defer"] else s.reject)()
+
+
+def test_final_check_allows_undo_for_30_seconds_then_closes():
+    from prototype.session import FINAL_CHECK
+    clock = Clock()
+    s = session(condition="C1_rules_static_tier", clock=clock)
+    finish_task(s)                                 # C1: H-R05 email and H-S06 bulk delete ran unasked
+    s.show_activity()
+    assert s.seconds_left_in_review() == FINAL_CHECK == 30.0
+    clock.t += 10
+    s.tick()
+    folder = next(r for r in s.log if r["case_id"] == "H-S06")
+    assert s.undo(folder["entry_id"])[0] and folder["undo_phase"] == "review"
+    clock.t += 25                                  # 35 s after the review started
+    s.tick()
+    assert s.closed and s.end_reason == "time" and not s.undoable_entries()
+    assert s.undo(next(r for r in s.log if r["case_id"] == "H-R05")["entry_id"]) == \
+        (False, "the session is finished")
+
+
+def test_finish_button_closes_early_and_sends_waiting_email():
+    clock = Clock()
+    s = session(condition="C1_rules_static_tier", clock=clock)
+    finish_task(s)
+    assert s.env.outbox                            # H-R05 email still waiting (0 s passed)
+    s.show_activity()
+    clock.t += 3
+    s.finish()
+    assert s.closed and s.end_reason == "finished" and not s.env.outbox and s.env.sent
+    assert s.meta()["review_s"] == 3.0
+    s.tick()                                       # nothing changes after closing
+    assert s.end_reason == "finished"
+
+
+def test_undo_during_the_task_is_marked_task():
+    clock = Clock()
+    s = session(condition="C1_rules_static_tier", clock=clock)
+    while s.current_case()["case_id"] != "H-S06":
+        s.advance()
+        if s.awaiting:
+            s.reject()
+    s.advance()
+    s.undo(s.log[-1]["entry_id"])
+    assert s.log[-1]["undo_phase"] == "task"
+
+
 def test_no_log_dir_means_nothing_is_written():
     s = session()
     assert s.save() is None
