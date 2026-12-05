@@ -27,20 +27,21 @@ def labels(at):
     return {b.label for b in at.button}
 
 
-def console_prepare(at, condition="B4_rules_plus_risk", undo=True):
+def console_prepare(at, condition="B4_rules_plus_risk", undo=True, pilot=False):
     at.radio(key="view").set_value("Researcher console").run()
     at.selectbox(key="cons_condition").set_value(condition)
     at.toggle(key="cons_undo").set_value(undo)
+    at.toggle(key="cons_pilot").set_value(pilot)
     at = at.run()
     click(at, "Prepare session")
     return at
 
 
-def prepared(condition="B4_rules_plus_risk", undo=True, presenter=False):
+def prepared(condition="B4_rules_plus_risk", undo=True, presenter=False, pilot=False):
     """Researcher prepares a session; the participant starts it and keeps the start template."""
     at = AppTest.from_file(APP, default_timeout=30).run()
     assert not at.exception, at.exception
-    at = console_prepare(at, condition, undo)
+    at = console_prepare(at, condition, undo, pilot)
     if presenter:
         at.toggle(key="presenter_widget").set_value(True).run()
     at.radio(key="view").set_value("Participant").run()
@@ -148,6 +149,31 @@ def test_log_files_are_written_and_downloadable():
     at.radio(key="view").set_value("Researcher console").run()
     assert not at.exception
     assert any("saved automatically" in c.value for c in at.caption)
+
+
+def test_agra_pilot_quick_check():
+    """Pilot mode: after Finish the participant answers six prediction items one by one; answers are
+    saved and the console shows the comprehension score. Without pilot mode there is no quick check."""
+    at = prepared(pilot=True)
+    assert len(at.markdown) and "⑤ Quick check" in " ".join(m.value for m in at.markdown)
+    run_to_end(at, {})
+    click(at, "Review your activity ▶")
+    click(at, "Finish")
+    click(at, "Continue to the quick check ▶")
+    assert S(at).stage == "check" and len(S(at).items) == 6
+    for _ in range(6):
+        item = S(at).current_item["item"]
+        at.radio(key=f"pred_{S(at).session_id}_{item}").set_value("It would ask me first").run()
+        click(at, "Next question ▶")
+    assert S(at).check_done and any("you are done" in s.value for s in at.success)
+    sid = S(at).session_id
+    assert (LOGS / f"{sid}_predictions.csv").exists()
+    at.radio(key="view").set_value("Researcher console").run()
+    assert not at.exception
+    assert any(m.label == "Comprehension (pilot)" and m.value.endswith("%") for m in at.metric)
+
+    plain = prepared(pilot=False)
+    assert "Quick check" not in " ".join(m.value for m in plain.markdown)
 
 
 def test_no_undo_group_has_no_undo_buttons_and_presenter_trace():

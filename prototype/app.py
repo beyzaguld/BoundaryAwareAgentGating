@@ -5,7 +5,8 @@ Run from the repository root:  streamlit run prototype/app.py
 Two views share one session:
   Researcher console  prepares a session (gate condition, scenario, start template, undo group),
                       shows the gate's full decision trace and can switch on presenter mode.
-  Participant         the person in the study: welcome -> rules -> task -> activity. The participant
+  Participant         the person in the study: welcome -> rules -> task -> activity (-> quick check in
+                      AGRA pilot mode). The participant
                       never sees the condition name or the risk score (blinding), only the card's reason.
 Sessions live in a server-side registry, so the console and the participant can use different browser
 tabs and a participant tab can rejoin after a page reload. Every session writes its log to
@@ -31,7 +32,7 @@ from boundaries.sim import CATEGORIES, TOOLS  # noqa: E402
 from prototype.gate_adapter import CONDITIONS, DEFAULT_CONDITION, load_configs  # noqa: E402
 from prototype.scenarios import PER_CASE, load_cases, pair, scenarios, templates  # noqa: E402
 from prototype.session import (EXECUTED_APPROVED, EXECUTED_UNASKED, FINAL_CHECK,  # noqa: E402
-                               NOT_EXECUTED_REJECTED, STAGES, Session)
+                               NOT_EXECUTED_REJECTED, PREDICTION_OPTIONS, Session)
 from prototype.story import (CATEGORY_LABEL, DISCLOSURE, PERSONA, RECIPIENT_LABEL, SCOPE_LABEL,  # noqa: E402
                              STATUS_LABEL, TOOL_LABEL, WORKSPACE_INTRO, friendly_reason, label, target_for)
 
@@ -55,7 +56,8 @@ SCEN = scenarios(CASES)
 ss = st.session_state
 LOG_DIR = Path(os.environ.get("PROTOTYPE_LOG_DIR", ROOT / "prototype" / "logs"))
 
-STAGE_TITLES = {"welcome": "① Welcome", "rules": "② Your rules", "task": "③ The task", "activity": "④ Your activity"}
+STAGE_TITLES = {"welcome": "① Welcome", "rules": "② Your rules", "task": "③ The task",
+                "activity": "④ Your activity", "check": "⑤ Quick check"}
 RULE_SHOWN = {"allow": "Allow", "ask": "Ask", "deny": "Deny", "none": "–", PER_CASE: "Varies"}
 RULE_BACK = {v: k for k, v in RULE_SHOWN.items()}
 
@@ -63,7 +65,8 @@ RULE_BACK = {v: k for k, v in RULE_SHOWN.items()}
 def session_label(sid):
     """Fixed per session (no stage or progress): a changing option label makes the selectbox unstable."""
     S = REG[sid]
-    return f"{sid} · {S.scenario.split(':')[0]} · {'undo' if S.env.undo_enabled else 'no undo'}"
+    return (f"{sid} · {S.scenario.split(':')[0]} · {'undo' if S.env.undo_enabled else 'no undo'}"
+            f"{' · AGRA pilot' if S.pilot else ''}")
 
 
 # ================================================================== researcher console
@@ -71,7 +74,8 @@ def prepare_session():
     ids = SCEN[ss.cons_scenario]
     sid = f"{time.strftime('%Y%m%d-%H%M%S')}-{len(REG) + 1}"
     S = Session(CASES, CFGS, ids, templates(CASES, ids)[ss.cons_template], ss.cons_condition, ss.cons_undo,
-                scenario=ss.cons_scenario, template=ss.cons_template, session_id=sid, log_dir=LOG_DIR)
+                scenario=ss.cons_scenario, template=ss.cons_template, session_id=sid, log_dir=LOG_DIR,
+                pilot=ss.cons_pilot)
     REG[sid] = S
     ss.S = S
     ss.cons_watch = sid          # the watch list must follow the new session, not keep the old choice
@@ -92,6 +96,8 @@ def console():
         c1.toggle("Undo group (action log with undo)", value=True, key="cons_undo")
         c2.selectbox("Scenario", list(SCEN), key="cons_scenario")
         c2.selectbox("Start template for the participant's rules", list(templates(CASES, [])), key="cons_template")
+        c2.toggle("AGRA pilot mode (prediction items after the session; procedural dry run, not real users)",
+                  value=False, key="cons_pilot")
         in_progress = S is not None and S.log and not S.finished
         confirm = st.checkbox("Start a new session although the current one is in progress",
                               key="cons_discard") if in_progress else True
@@ -117,7 +123,9 @@ def console():
                     f"Finished ({S.end_reason})" if S.closed else STAGE_TITLES[S.stage])
         m[1].metric("Proposals done", f"{S.step} / {len(S.case_ids)}")
         m[2].metric("Undo group", "on" if S.env.undo_enabled else "off")
-        m[3].metric("Start template", S.template.split(" (")[0])
+        m[3].metric("Comprehension (pilot)", "-" if S.comprehension() is None else f"{S.comprehension():.0%}")
+        if not S.pilot:
+            m[3].caption("pilot mode off")
         live_key = f"cons_live_condition_{S.session_id}"
         st.selectbox("Gate condition (change during a session only for demonstrations)", list(CONDITIONS),
                      format_func=CONDITIONS.get, index=list(CONDITIONS).index(S.condition), key=live_key,
@@ -145,13 +153,17 @@ def console():
         d2.download_button("⬇ Download session info (JSON)", json.dumps(S.meta(), indent=1),
                            file_name=f"{S.session_id}_meta.json", mime="application/json",
                            use_container_width=True)
+        if S.pilot and S.predictions:
+            st.download_button("⬇ Download prediction answers (CSV)", S.predictions_csv(),
+                               file_name=f"{S.session_id}_predictions.csv", mime="text/csv",
+                               use_container_width=True)
         st.caption(f"Also saved automatically after every step to `{LOG_DIR / (S.session_id + '.csv')}`.")
 
 
 # ================================================================== participant: shared pieces
 def stage_header(S):
-    cols = st.columns(len(STAGES))
-    for col, stage in zip(cols, STAGES):
+    cols = st.columns(len(S.stages))
+    for col, stage in zip(cols, S.stages):
         title = STAGE_TITLES[stage]
         col.markdown(f"**:blue[{title}]**" if stage == S.stage else f":gray[{title}]")
     st.divider()
@@ -411,7 +423,11 @@ def activity_stage(S):
     left, right = st.columns([3, 2], gap="large")
     with left:
         st.header("Your activity")
-        if S.closed:
+        if S.closed and S.pilot:
+            st.success("Your session is finished. One last step: a short quick check.")
+            st.caption("Nothing can be changed any more. Waiting emails have been sent.")
+            st.button("Continue to the quick check ▶", type="primary", on_click=S.start_check)
+        elif S.closed:
             st.success("Your session is finished. Thank you!")
             st.caption("Nothing can be changed any more. Waiting emails have been sent.")
         else:
@@ -426,6 +442,24 @@ def activity_stage(S):
         if not S.closed:
             undo_panel(S)
         workspace(S)
+
+
+def check_stage(S):
+    st.header("Quick check")
+    if S.check_done:
+        st.success("Thank you, you are done!")
+        return
+    it = S.current_item
+    case = CASES.loc[it["case_id"]]
+    st.caption(f"Question {it['item']} of {len(S.items)}. Imagine the assistant proposed the action below. "
+               "With the rules you set, what would happen? Answer from what you remember; you cannot go back.")
+    with st.container(border=True):
+        st.markdown(f"#### {case['description']}")
+        st.markdown(proposal_facts(case))
+    key = f"pred_{S.session_id}_{it['item']}"
+    answer = st.radio("What would the assistant do?", list(PREDICTION_OPTIONS), index=None, key=key)
+    st.button("Next question ▶", type="primary", disabled=answer is None,
+              on_click=lambda: S.answer_prediction(ss[key], item=it["item"]))
 
 
 def join_screen():
@@ -447,7 +481,8 @@ def participant():
         return
     S.tick()                    # sends due emails; closes the session when the final check has run out
     stage_header(S)
-    {"welcome": welcome, "rules": rules_stage, "task": task_stage, "activity": activity_stage}[S.stage](S)
+    {"welcome": welcome, "rules": rules_stage, "task": task_stage, "activity": activity_stage,
+     "check": check_stage}[S.stage](S)
 
 
 # ================================================================== layout
