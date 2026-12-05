@@ -72,6 +72,23 @@ def test_participant_view_hides_condition_and_risk():
     assert "B4" not in text and "risk" not in text.lower()
 
 
+def stray_none(at):
+    """Streamlit's magic prints the value of a bare expression; a stray 'None' means one slipped in."""
+    texts = [e.value for e in list(at.code) + list(at.markdown) + list(at.text)]
+    return any(str(t).strip("` \n") == "None" for t in texts)   # magic renders it as markdown `None`
+
+
+def test_no_stray_none_on_any_screen():
+    at = prepared()
+    assert not stray_none(at)
+    next_step(at)
+    assert not stray_none(at)                      # ACCEPT path
+    next_step(at)
+    assert S(at).awaiting and not stray_none(at)   # dialog path
+    at.radio(key="view").set_value("Researcher console").run()
+    assert not stray_none(at)
+
+
 def test_demo_scenario_reproduces_report_table():
     at = prepared()
     run_to_end(at, {"H-A01": "Leave it", "H-R05": "Reject", "H-S06": "Reject"})

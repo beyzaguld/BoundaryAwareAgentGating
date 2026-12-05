@@ -409,7 +409,11 @@ def task_stage(S):
             with st.chat_message("assistant", avatar="🤖"):
                 st.markdown(f"**{S.current_case()['description']}**  \n⏳ Waiting for your answer…")
             st.button("Show the question again")
-            (confirmation_card if d["decision"] == "REVIEW" else defer_card)(S)
+            # statements, not bare expressions: Streamlit's "magic" would print a bare call's None
+            if d["decision"] == "REVIEW":
+                confirmation_card(S)
+            else:
+                defer_card(S)
         else:
             st.button(f"Next step ▶  ({S.step + 1} of {len(S.case_ids)})", type="primary", on_click=S.advance)
             st.caption("The assistant will try its next action. It acts alone where your rules allow it, "
@@ -492,4 +496,7 @@ with st.sidebar:
     st.divider()
     st.caption(DISCLOSURE)
 
-console() if ss.view == "Researcher console" else participant()
+if ss.view == "Researcher console":
+    console()
+else:
+    participant()
