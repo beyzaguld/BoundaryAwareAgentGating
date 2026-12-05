@@ -194,6 +194,71 @@ def test_undo_during_the_task_is_marked_task():
     assert s.log[-1]["undo_phase"] == "task"
 
 
+def pilot_session(condition, clock=None, log_dir=None, sid="p1"):
+    s = Session(CASES, CFGS, DEMO_CASES, BENCH_RULES, condition, True, clock=clock or Clock(),
+                session_id=sid, log_dir=log_dir, pilot=True)
+    s.start()
+    s.begin_task()
+    finish_task(s)
+    s.show_activity()
+    s.finish()
+    return s
+
+
+def test_pilot_items_are_unseen_balanced_and_scored_against_the_gate():
+    from prototype.gate_adapter import gate_decision
+    from prototype.scenarios import rule_for
+    s = pilot_session("B4_rules_plus_risk")
+    s.start_check()
+    assert s.stage == "check" and len(s.items) == 6
+    assert not {i["case_id"] for i in s.items} & set(DEMO_CASES)            # not seen in the task
+    assert {i["correct"] for i in s.items} == {"ACCEPT", "REVIEW", "REJECT"}  # C2 can give all three
+    assert sorted(i["correct"] for i in s.items).count("REJECT") == 2
+    for i in s.items:                                                         # correct = the gate's decision
+        case = CASES.loc[i["case_id"]]
+        assert i["correct"] == gate_decision(case, rule_for(case, s.rules), s.condition, CFGS)["decision"]
+    again = pilot_session("B4_rules_plus_risk")
+    again.start_check()
+    assert [i["case_id"] for i in again.items] == [i["case_id"] for i in s.items]   # reproducible
+
+
+def test_pilot_answers_are_timed_scored_and_saved():
+    import tempfile
+    import pandas as pd
+    from prototype.session import PREDICTION_COLUMNS, PREDICTION_OPTIONS
+    tmp = Path(tempfile.mkdtemp())
+    clock = Clock()
+    s = pilot_session("C1_rules_static_tier", clock=clock, log_dir=tmp, sid="p2")
+    s.start_check()
+    answer_for = {v: k for k, v in PREDICTION_OPTIONS.items()}
+    first = s.current_item
+    clock.t += 5
+    assert s.answer_prediction(answer_for[first["correct"]], item=first["item"])
+    assert s.answer_prediction(answer_for[first["correct"]], item=first["item"]) is False   # stale click
+    while s.current_item:
+        s.answer_prediction("It would not do it")
+    assert s.check_done and s.predictions[0]["response_s"] == 5.0 and s.predictions[0]["is_correct"]
+    df = pd.read_csv(tmp / "p2_predictions.csv")
+    assert list(df.columns) == PREDICTION_COLUMNS and len(df) == 6
+    meta = json.loads((tmp / "p2_meta.json").read_text())
+    assert meta["pilot"] and meta["comprehension"] == round(df["is_correct"].mean(), 3)
+
+
+def test_no_check_without_pilot_mode_or_before_closing():
+    s = session()
+    finish_task(s)
+    s.show_activity()
+    s.start_check()
+    assert s.stage == "activity" and "check" not in s.stages        # pilot mode off
+    p = Session(CASES, CFGS, DEMO_CASES, BENCH_RULES, "B4_rules_plus_risk", True, clock=Clock(), pilot=True)
+    p.start()
+    p.begin_task()
+    finish_task(p)
+    p.show_activity()
+    p.start_check()
+    assert p.stage == "activity"                                      # final check still open
+
+
 def test_no_log_dir_means_nothing_is_written():
     s = session()
     assert s.save() is None
