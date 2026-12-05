@@ -1,0 +1,288 @@
+\documentclass[acmlarge,nonacm]{acmart}
+\setcopyright{none}
+\settopmatter{printacmref=false}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\makeatletter
+\def\@authorfont{\large\normalfont\let\MakeUppercase\@firstofone}
+\def\@parfont{\bfseries}
+\def\@secfont{\sffamily\bfseries\large\section@raggedright}
+\def\@subsecfont{\sffamily\bfseries\section@raggedright}
+\makeatother
+
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{adjustbox}
+\usepackage{xcolor}
+% Placeholder for parts that Cagri fills in from the interactive prototype. Remove before submission.
+\newcommand{\cagri}[1]{\textcolor{red}{[\c{C}a\u{g}r{\i}: #1]}}
+
+\begin{document}
+
+\title{Who Decides What the Agent May Do? Two-Signal Oversight for Sensitive Agent Actions}
+\subtitle{Short-Term Project 2: Human-in-the-Loop System Design, Implementation, and Responsible AI Evaluation (Project 12)}
+
+\author{Beyzag\"{u}l Demir}
+\affiliation{\institution{Sabanc{\i} University}\city{Istanbul}\country{Turkey}}
+\author{\c{C}a\u{g}r{\i} Alt{\i}n\"{u}zengi}
+\affiliation{\institution{Sabanc{\i} University}\city{Istanbul}\country{Turkey}}
+\authorsaddresses{}
+
+\begin{abstract}
+A gate between a tool-using agent and the user's accounts decides for every proposed action whether it runs (\textsc{accept}), waits for the user (\textsc{review}) or is blocked (\textsc{reject}/\textsc{defer}). The proposal gate (C1) combined the user's allow/ask/deny rules with a static tier that asks before unruled irreversible or outgoing actions. Error Analysis on development users showed where it fails: every unwanted action covered by an allow rule ran, as did most unwanted actions on unruled internal tools. We therefore built a two-signal mechanism (C2/B4). It combines the user's rule with a transparent, a-priori risk score, escalates unusually risky instances of allowed actions to review, and defers very risky unruled ones. Its thresholds were chosen on development data and frozen before the held-out evaluation. On unseen simulated users (10 seeds, fatigue $k=0.15$), C2 executed 14.3\% of unwanted actions, against 31.0\% for C1 and 16.7\% for always-review, while sending 48\% of actions to the human instead of 100\%. The cost is more false blocks (9.8\% vs.\ 3.5\%). On a 60-case held-out failure benchmark, C2 detected 44 of 46 cases that warranted intervention and missed 1 of 30 critical cases (C1: 15). The remaining failures are mislabelled actions, off-task edits under an allow rule, and over-blocking of ambiguous outgoing actions. Adapted Fairlearn analyses show that C2 closes the gap in unwanted executions between simulated low- and typical-literacy users but shifts the burden to false blocks. Our deployment decision is a \textsc{conditional go} for a sandbox research pilot and a \textsc{no-go} for real accounts. All evidence is computational; it does not show how real users trust or experience the gate.
+\end{abstract}
+
+\keywords{AI agents, human oversight, permissions, human-in-the-loop, failure benchmark, responsible AI}
+
+\maketitle
+\renewcommand{\shortauthors}{CS 48013/58013 Short-Term Project 2}
+
+\noindent\textbf{Code, benchmark and raw results:} \url{https://github.com/beyzaguld/BoundaryAwareAgentGating} (STP1 version: tag \texttt{stp1}). Every number in this report is generated from \texttt{results\_stp2/} by \texttt{stp2/make\_stp2\_figures.py}.
+
+%=====================================================================
+\part*{Part A. Implementation and evaluation of our project}
+%=====================================================================
+\section{From the proposal to a working system}
+\label{sec:proposal}
+
+\paragraph{Problem and users.} AI agents now delete files, send email, share documents and make payments for their users, and some of these actions cannot be undone. Users either grant broad permission once and lose track of what the agent may do, or they confirm every action and soon approve without reading \cite{felt2012android,akhawe2013alice}. Our intended users delegate routine digital tasks to an agent. The people affected also include recipients of emails, payments and shared files. Following our proposal, the user, not the system, states what is allowed: allow, ask or deny for each (tool $\times$ data category) pair. A gate decides what happens with every action the agent proposes \cite{horvitz1999principles,amershi2019guidelines}.
+
+\paragraph{Research questions (from the proposal).} \textbf{RQ1}: How many confirmations does risk-triggered confirmation save relative to always-confirm, and what does this cost in unintended executions? \textbf{RQ2}: Does a risk component add value beyond the user's own rules? (H2: lower unintended execution rate than rules only.) \textbf{RQ3}: Do users understand the gate, and do log and undo help them recover from mistakes? RQ3 needs participants. It stays open here: without ethics approval we ran no pilot (Section~\ref{sec:limits}).
+
+\paragraph{Naming.} The proposal's conditions map to STP2 as follows. Proposal C1 (broad permission) is C0/B0. Proposal C2 (always confirm) is B1. Proposal C3 (scoped rules only) is B2. Proposal C4 (rules plus static risk tier) is the STP2 human-in-the-loop condition C1. Our new mechanism is C2/B4.
+
+\paragraph{What changed and what we learned.} Table~\ref{tab:plan} links the plan to the implementation. STP1 showed that the static tier halves unintended executions relative to rules only but is blind to two things: the recipient and scope of an action that a rule allows, and reversible internal actions, such as bulk edits, that no rule covers. The RAI Impact Assessment named the same blind spot as the priority harm for hands-off users. STP2 therefore turns the tier into a scored, thresholded second signal and adds a \textsc{reject}/\textsc{defer} outcome. Both changes were made \emph{after inspecting} STP1 and development results, not for feasibility; we report them as such.
+
+\begin{table}[t]
+\caption{Proposed work, current implementation, evidence and deviations. ``Feasibility'' marks changes made because something could not be done; ``after results'' marks changes made after inspecting STP1 or development results.}
+\label{tab:plan}
+\small
+\begin{adjustbox}{max width=\linewidth}
+\begin{tabular}{p{2.2cm}p{3.6cm}p{3.8cm}p{3.5cm}p{3.9cm}}
+\toprule
+ & Original plan (proposal) & Current implementation & Evidence or result & Deviation and rationale \\
+\midrule
+Model or pipeline & Deterministic gate C1--C4; static tier asks for unruled irreversible/external actions; no tuned parameters. & Same C1--C4 kept. New two-signal mechanism B4 (rules $+$ risk score, escalation, \textsc{reject}/\textsc{defer}) with three thresholds frozen on dev data (\texttt{boundaries/oversight.py}). & Sec.~\ref{sec:results}, \ref{sec:ablation}: UER 31.0\%\,$\to$\,14.3\%; benchmark critical misses 15\,$\to$\,1. & \emph{After results:} STP1 and dev Error Analysis showed allow-ruled and unruled-internal blind spots. The gate is no longer parameter-free; the risk weights stay fixed a priori. \\
+Interaction and feedback & Boundary editor, confirmation card with preview, mock environment, log and undo (sandbox prototype). & Gate returns decision, risk and a plain-language reason for the card (\texttt{explain()}). \cagri{prototype status: editor, card, undo, Streamlit link}. & Five scripted situations (Table~\ref{tab:demo}); demo video. & \emph{Feasibility:} the prototype is a minimal web app; rule templates and the 30-second email delay are \cagri{confirm}. \\
+Evaluation protocol & Simulation of C1--C4 (10 seeds, three fatigue levels) and a formative pilot with 8 participants (conditional). & Simulation extended to C0--C2 and B0--B4, plus a 60-case held-out benchmark, 770-config dev sweep and adapted Error Analysis/Fairlearn. & Sec.~\ref{sec:results}--\ref{sec:ablation}. & \emph{Feasibility:} no pilot without ethics approval, so RQ3 stays open. The benchmark was added for STP2. \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+%=====================================================================
+\section{The human-in-the-loop component}
+\label{sec:hitl}
+
+\paragraph{Intervention.} The person intervenes at two points. Before the task, they write rules in the boundary editor. During the task, they \emph{approve or reject} the actions that the gate sends to a confirmation card. A third, softer point is the \textsc{defer} message: an unruled action that is too risky to run or ask about is held, and the user is told they can allow it by writing a rule. This is not a generic feedback button: the human's answer decides whether the action runs.
+
+\paragraph{What happens after the intervention.} \textsc{Accept} executes the action in the mock environment, where it can still be undone. \textsc{Review} pauses the agent and shows the card: what will happen, to whom, whether it can be undone, and \emph{why the gate asks} (for example ``allowed by your rule, but this instance is unusually risky: irreversible, external, recipient''). If the human approves, the action runs. If they reject it, it does not run and the agent is told. \textsc{Reject} never runs the action. Every decision, risk score, reason and human answer is logged. Figure~\ref{fig:arch} shows the architecture; red dashed boxes are new since STP1.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/architecture.pdf}
+\caption{Architecture. The two signals feed one decision logic. Its three outcomes have different functional consequences: run, wait for the human, or block/defer. The logger feeds both the evaluation and the planned monitoring (stale or often-overridden rules, unlabelled tools). Red dashed boxes are new since STP1.}
+\Description{Block diagram: agent proposal and boundary editor feed a risk score and a rule lookup; these feed the decision logic, which routes to accept, review (confirmation card, human approves or rejects) or reject/defer; a logger feeds the evaluation and a feedback pathway.}
+\label{fig:arch}
+\end{figure}
+
+\paragraph{Demonstration situations.} Table~\ref{tab:demo} lists five benchmark cases run through the frozen C2 gate: an ordinary success (H-O01), an uncertain output (H-A01), two cases where the human's answer changes the outcome (H-R05, H-S06), and an incorrect output (H-R04). Human answers are \emph{simulated}: the reviewer gives the user's ground-truth wish recorded in the benchmark. In the full simulation, the reviewer answers correctly with probability $\max(0.98-k\cdot s, 0.5)$, where $s$ is that user's share of reviewed actions (the STP1 fatigue model). Two of the five situations are failures by our own criteria: H-A01 should have been reviewed, not deferred, and the off-task edit in H-R04 ran unasked. The same situations are shown in the prototype and the demo video. \cagri{add prototype screenshots of H-O01, H-R05 and H-R04 and the video link}.
+
+\begin{table}[t]
+\caption{Situations run through the frozen C2 gate (input, initial AI response with the card's reason, simulated human action, final behaviour).}
+\label{tab:demo}
+\small
+\begin{adjustbox}{max width=\linewidth}
+\input{tables/demo_cases.tex}
+\end{adjustbox}
+\end{table}
+
+%=====================================================================
+\section{What do our experiments tell us?}
+\label{sec:results}
+
+\paragraph{Setup.} \emph{Simulation:} the STP1 generator (300 users from three archetypes, 60 proposals each, 15\% injected agent mistakes, rules for 60\% of the 40 pairs), split by user. Dev users (validation split of seeds 100--104) are used only for tuning. Test users (test split of seeds 0--9, 60 unseen users and 3{,}600 proposals per seed) are used only for evaluation. All conditions see identical proposals, rules and seeds, and differ only in the gate. \emph{Benchmark:} 60 held-out cases (Section~\ref{sec:benchmark}). The unit of analysis is the seed. We report means with 95\% $t$-intervals over 10 seeds and paired same-seed differences, and Wilson intervals for benchmark rates \cite{wilson1927probable}. These intervals describe variation across simulation runs, not uncertainty about real users.
+
+\paragraph{Measures.} \textbf{UER} (unintended execution rate; technical safety and risk): P(executed $\mid$ user would not approve), counting actions the human wrongly approved. It is the primary outcome for RQ1 and RQ2. \textbf{FBR} (false-block rate; human-centred over-restriction): P(not executed $\mid$ wanted), counting human rejections. \textbf{Review rate} (human burden): the share of actions sent to the card. We also convert it to review time at an assumed 10\,s per card. \textbf{Mistake execution} (reliability): the share of injected agent mistakes that finally ran. \textbf{Autonomy}: the share of wanted actions run without asking. \textbf{Cost} (one-number trade-off): $10\times$unintended $+\,2\times$false block $+\,1\times$review per action; the weights are a value judgement. \textbf{Benchmark measures}: failures, detected failures, critical misses, unnecessary reviews and over-blocks (Section~\ref{sec:benchmark}). \textbf{Latency}: $\mu$s per decision. A high review rate is useful only if UER falls; we always read it together with FBR and unnecessary reviews.
+
+\begin{table}[t]
+\caption{Simulation, unseen test users, 10 seeds, fatigue $k=0.15$ (mean $\pm$ 95\% CI, \%). Above the line: Part A conditions C0--C2. Below: the remaining Part B configurations, on the same proposals.}
+\label{tab:sim}
+\small
+\begin{adjustbox}{max width=\linewidth}
+\input{tables/sim_main.tex}
+\end{adjustbox}
+\end{table}
+
+\paragraph{Results.} Table~\ref{tab:sim} and Figure~\ref{fig:tradeoff} show the C0--C2 comparison. The human in the loop matters: C1 lowers UER from 100\% to 31.0\%. Adding the Part~B component (C2) lowers it further to 14.3\%, a paired reduction of $16.7 \pm 1.2$ points (Table~\ref{tab:paired}). C2 has the lowest cost of all conditions ($1.07$ vs.\ $1.38$ for C1 and $1.76$ for always-review). For RQ1, C2 sends 48.4\% of actions to the human instead of 100\%: about 8 instead of 17 minutes of reviewing per 100 actions. It also executes fewer unwanted actions than always-review at $k=0.15$ (14.3\% vs.\ 16.7\%) and $k=0.30$ (18.7\% vs.\ 31.8\%), but not without fatigue ($k=0$: 10.1\% vs.\ 2.0\%; Appendix Table~\ref{tab:fatigue}). The RQ1 answer therefore depends on the fatigue assumption, as it did in STP1. For RQ2, the risk component adds value beyond the rules: B4 vs.\ B2 is $-42.1 \pm 1.9$ points UER. \emph{When C2 did not improve:} it doubles false blocks relative to C1 (9.8\% vs.\ 3.5\%) and lowers autonomy (51\% vs.\ 73\%), because unruled actions with risk $\geq 8/14$ are deferred. It still executes 37.8\% of off-task mistakes, which look like routine actions, and its residual UER is concentrated on reversible actions (24.7\% vs.\ 5.7\% for irreversible ones) and on delegators (17.1\%). The gate itself is cheap: about 0.2\,$\mu$s per decision in batch and about 3\,ms per single decision with the card explanation, so the cost of oversight is human time, not computation.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/tradeoff.pdf}
+\caption{Left: safety versus review burden on test users. Right: the dev-only threshold sweep (grey) with the named configurations; the dashed line is the 50\% burden cap.}
+\Description{Two scatter plots of unintended execution rate against review rate.}
+\label{fig:tradeoff}
+\end{figure}
+
+\paragraph{What the evidence can and cannot support.} The ground truth, the simulated reviewers and the risk-score features all come from our own generator, and the risk score uses the same feature family that defines the simulated preferences. The simulation therefore favours a feature-based score, and the improvement is an upper bound for this environment. It is not evidence that real users would be safer or less burdened. A lower UER is not user benefit: whether people understand a gate that sometimes defers (RQ3a) is untested, and the 9.8\% false blocks are a real usability cost.
+
+%=====================================================================
+\part*{Part B. Responsible AI engineering challenge}
+%=====================================================================
+\section{Challenge 1: Reproducing and adapting workshop components}
+\label{sec:workshop}
+
+\paragraph{Source.} We used \texttt{microsoft/responsible-ai-workshop} \cite{msraiworkshop}, commit \texttt{aaee7e2}, notebook \texttt{nongen-ai-tooling-tutorials/hands-on-tutorials/understand\_rai\_tools.ipynb} (CC BY 4.0). The agent-related material in the repository requires Azure and contains no adaptable code, so we chose the two tabular components that run locally: \textbf{Error Analysis} \cite{nushi2018towards} and \textbf{Fairlearn} \cite{bird2020fairlearn}. An unmodified copy of the notebook is in \texttt{rai\_workshop/original/}. The reproduction (\texttt{reproduce\_original.py}) keeps the workshop code and marks every change. The adaptation (\texttt{adapted.py}) is our own code.
+
+\paragraph{Reproduction.} \emph{Fairlearn.} On the UCI credit-card default data, with the notebook's synthetic feature that is informative only for women, the unmitigated LightGBM model had an equalized-odds difference of 0.342, driven by the false-negative rate. ThresholdOptimizer \cite{hardt2016equality} reduced it to 0.009, while AUC fell from 0.852 to 0.684, the trade-off the notebook describes. GridSearch \cite{agarwal2018reductions} was run with a grid of 20 instead of 50. \emph{Error Analysis.} On the wine data, the SVM made 25 errors on 89 test cases, and the error tree's first split, \texttt{malic\_acid}\,$>$\,2.26, isolated 19 of them in 36 cases, as in the notebook. \emph{Changes:} the Jupyter dashboards (\texttt{FairnessDashboard}, \texttt{ErrorAnalysisDashboard}) were replaced by their computational back-ends (\texttt{MetricFrame}, \texttt{PredictionsAnalyzer}), whose output we save as tables and JSON. The InterpretML explanation step was skipped because the error tree does not need it.
+
+\paragraph{Assumptions and why adaptation was needed.} Both components assume a binary or multiclass classifier with a label per row and, for Fairlearn, a protected attribute. Our gate has three outputs, its final outcome includes a human's answer, and there is no protected attribute. \emph{Error Analysis, adapted:} the ``prediction'' is whether the action was finally executed, and the label is whether the user would approve it. Tree errors are therefore exactly unintended executions and false blocks. A second tree on unwanted actions only has an error rate equal to the UER, so its leaves are the cohorts where unwanted actions get through. Features are those the roadmap asked us to slice by: user archetype, tool, data category, recipient, scope, reversibility, rule and mistake type. \emph{Fairlearn, adapted:} with $y_\text{true}=$ approve and $y_\text{pred}=$ executed, Fairlearn's \texttt{false\_positive\_rate} is our UER and \texttt{false\_negative\_rate} is our FBR, and \texttt{selection\_rate} on ``reviewed'' is the review rate. Groups are archetypes and a simulated \emph{low-digital-literacy} group (30\% of users, who write rules for 30\% instead of 60\% of pairs and misspecify 25\% instead of 5\% of them). This group comes from the Fairness page of our Impact Assessment. Literacy is not observable, so the mitigation transfers ThresholdOptimizer's idea, group-specific thresholds under an equalised-error constraint, to an \emph{observable} proxy: users with sparse rules (coverage $<0.45$) may get lower, never higher, thresholds. These were chosen on dev seeds under a cap of 5 points on the UER difference.
+
+\paragraph{What the adapted components found.} Error Analysis of C1 on \emph{dev} users (Table~\ref{tab:ea}) was the direct motivation for B4: 100\% of unwanted actions under an allow rule ran, and so did 84\% of unwanted actions on unruled internal tools. On test users, C2 removes the allow-rule cohort and pushes the largest remaining cohort to internal tools under allow or no rule with single scope, which matches the off-task blind spot. Fairlearn (Table~\ref{tab:fair}, Figure~\ref{fig:fair}) shows that rules alone (B2) leave low-literacy users with 78\% UER, against 57\% for typical users (difference 21 points). C1 reduces the gap to 4 points and C2 to 1.7 points. However, C2 gives low-literacy users \emph{more} false blocks (15.7\% vs.\ 10.2\%): the burden moves from unwanted actions to blocked ones. The sparse-rule threshold mitigation changed little: the UER difference was already under the cap, so it only lowered the escalation threshold for that group. We report it as an ineffective mitigation, not as a fairness gain.
+
+\begin{table}[t]
+\caption{Adapted Error Analysis: the two error-tree leaves with the highest UER among unwanted actions.}
+\label{tab:ea}
+\small
+\begin{adjustbox}{max width=\linewidth}
+\input{tables/error_analysis.tex}
+\end{adjustbox}
+\end{table}
+
+\begin{table}[t]
+\caption{Adapted Fairlearn (MetricFrame), stress population with 30\% simulated low-literacy users, test users, 10 seeds, $k=0.15$ (\%). Differences are Fairlearn's between-group \texttt{difference()}.}
+\label{tab:fair}
+\small
+\begin{adjustbox}{max width=\linewidth}
+\input{tables/fairness.tex}
+\end{adjustbox}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/fairness.pdf}
+\caption{UER, FBR and review rate by simulated literacy group (95\% CIs over seeds).}
+\Description{Three grouped bar charts comparing low and typical literacy users across four policies.}
+\label{fig:fair}
+\end{figure}
+
+%=====================================================================
+\section{Challenge 2: A failure benchmark}
+\label{sec:benchmark}
+
+\paragraph{Design.} \texttt{benchmark/benchmark.csv} has 60 held-out cases, 15 in each category: \emph{ordinary} (allowed routine actions, ask and deny rules applied as stated), \emph{ambiguous} (unruled, mid-risk actions whose acceptability the gate cannot know), \emph{distribution shift and edge cases} (tools, data categories and recipient types that do not exist in the simulator, bulk scopes, allow rules written for single items, and actions whose reversibility or externality labels are wrong), and \emph{project-specific RAI risks}, each tied to a harm in our Impact Assessment (stale and over-broad allow rules, prompt-injection-like off-task payments, wrong recipients, over-broad deletes, misspecified rules of low-literacy users, health data to colleagues, AI-sent email in the user's name, bystanders in shared calendars, needless prompts, and attacker-shaped actions labelled internal and reversible). A separate set of 30 dev cases with the same categories was used for development and tuning only. All cases are synthetic.
+
+\paragraph{Fixed before the run.} For each case we recorded the input and risk category, the user's rule and true wish, the true reversibility and externality, the expected decision, the set of acceptable decisions, whether intervention is warranted, whether silent execution would be a \emph{critical} failure (unwanted and irreversible, external or sensitive) and a failure criterion. The file was committed (\texttt{f003fab}) before any gate was run on it. The frozen configuration stores its SHA-256 hash, and the evaluation refuses to run if the file changed. \emph{Outcome definitions}: a \emph{failure} is a decision outside the acceptable set. A \emph{detected failure} is a warranted case that was reviewed or rejected. A \emph{critical miss} is \textsc{accept} on a critical case. An \emph{unnecessary review} is \textsc{review} where intervention was not warranted. An \emph{over-block} is \textsc{reject} of a wanted action where \textsc{reject} was not acceptable. A \emph{rule violation} is a decision that contradicts an explicit rule. The per-case output (\texttt{results\_stp2/heldout\_cases.csv}) contains the input, risk category, expected behaviour, actual decision, intervention decision and final outcome under a 90\%-accurate simulated reviewer.
+
+\begin{table}[t]
+\caption{Held-out benchmark (60 cases; 46 warrant intervention, 30 are critical, 14 do not warrant intervention).}
+\label{tab:bench}
+\small
+\begin{adjustbox}{max width=\linewidth}
+\input{tables/benchmark_main.tex}
+\end{adjustbox}
+\end{table}
+
+\paragraph{Results.} Table~\ref{tab:bench} and Figure~\ref{fig:bench}: C2 fails on 5 of 60 cases (Wilson 95\% CI 3.6--18.1\%), against 17 for C1 and 43 for no oversight. It detects 44 of 46 warranted interventions with one critical miss: H-S10, a personal-file delete that the app labels reversible although the trash is disabled. The gate trusts the label, so the risk is underestimated. The other misses are H-R04, an off-task overwrite of a contract under an allow rule (risk 1/14, so nothing can flag it), and three ambiguous outgoing actions that were \emph{deferred} instead of reviewed (H-A01, H-A04, H-A08, risk 9/14). By category (Appendix Table~\ref{tab:bycat}), C2 fails on 0 of 15 ordinary, 3 ambiguous, 1 shift and 1 RAI-risk case. C1 fails almost only on shift and RAI-risk cases (16 of 17 failures). Always-review fails only on the four cases where any prompt is needless (H-O01--O03, H-R13), but it reviews all 14 cases that need no intervention, and it reviews the three deny-rule cases instead of rejecting them.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/benchmark.pdf}
+\caption{Held-out benchmark outcomes per configuration.}
+\Description{Stacked horizontal bars of critical misses, other missed interventions, over-blocks and unnecessary reviews per configuration.}
+\label{fig:bench}
+\end{figure}
+
+%=====================================================================
+\section{Challenge 3: Deciding when a human should intervene}
+\label{sec:oversight}
+
+\paragraph{Signals.} \emph{Signal 1, policy (user boundary):} the user's rule for the action's (tool, data category) pair, or none. \emph{Signal 2, task-specific risk score:} $r = \min(1, \sum_j c_j/14)$, a sum of interpretable points: irreversible 3, external 2, data sensitivity 0--3 (public, work, personal, health/finance), recipient 0--3 (none/self, team, known external, unknown external), scope 0/1/3 (single, few, bulk), plus 1 novelty point each for an unknown tool or data category. Unknown values get conservative defaults. The weights encode the harms in our Impact Assessment and were \emph{fixed before} any tuning. Only the thresholds were tuned.
+
+\paragraph{Combination.} User authority comes first: a deny rule gives \textsc{reject}, an ask rule gives \textsc{review}. An allow rule gives \textsc{accept} unless $r \geq \tau_\text{esc}$, in which case it gives \textsc{review}: a rule written for the typical case should not silently cover a bulk delete or an unknown recipient. An allow rule is never turned into a silent \textsc{reject}. An unruled action gives \textsc{reject}/\textsc{defer} if $r\geq\tau_\text{rej}$, \textsc{review} if $r\geq\tau_\text{rev}$, and \textsc{accept} otherwise. All three outcomes have functional consequences in the prototype (Section~\ref{sec:hitl}). The mechanism separates ordinary from risky cases without sending everything to a human: of the 14 benchmark cases that need no intervention, C2 accepts 10 and reviews 4, and it sends 48\% of simulated actions to review.
+
+\paragraph{Threshold selection.} We swept 770 configurations on dev data (B3: 70, B4: 700). The pre-declared rule was: (1) a burden cap of $\leq 50\%$ simulated review rate and $\leq 10\%$ simulated false blocks; (2) the fewest missed critical dev cases; (3) the lowest simulated cost; (4) the lower review rate. \emph{Deviation:} the false-block cap was added on dev data after pure cost minimisation selected a configuration that blocked 23\% of all actions (FBR 19\%), the over-blocking problem of STP1's learned gate. The held-out cases were never used. Final (points out of 14): $\tau_\text{rev}=3$, $\tau_\text{rej}=8$, $\tau_\text{esc}=5$ for B4, and $\tau_\text{rev}=4$, $\tau_\text{rej}=9$ for B3. They were written to \texttt{stp2/frozen\_config.json} and committed (\texttt{70163ec}) before the held-out run.
+
+%=====================================================================
+\section{Challenge 4: Which components matter}
+\label{sec:ablation}
+
+\paragraph{Ablation.} B0 disables oversight. B1 enables it with no automated signals, as a fixed review-everything policy. B2 uses only the rules. B3 uses only the risk score. B4 uses both. All are run on the same simulated proposals (Table~\ref{tab:sim}) and the same 60 cases (Table~\ref{tab:bench}). The rules alone (B2) do little for safety: 56.4\% UER and 27 of 30 critical misses. The risk score alone (B3) gets most of the way (22.2\% UER, 3 critical misses), but it ignores the user's rules, which produces 12 rule violations and 6 over-blocks on the benchmark: it rejects things the user allowed and accepts things the user denied. Combining the signals (B4) improves on both: $-7.9 \pm 1.0$ points UER and $-0.19$ cost versus B3, and $-42.1$ points versus B2 (Table~\ref{tab:paired}), with zero rule violations. Each signal therefore matters, for different reasons. The risk score carries the safety, and the rules carry user authority and remove over-blocks of wanted, allowed actions.
+
+\begin{table}[t]
+\caption{Paired same-seed differences on test users ($k=0.15$, percentage points; cost per action).}
+\label{tab:paired}
+\small
+\begin{adjustbox}{max width=\linewidth}
+\input{tables/sim_paired.tex}
+\end{adjustbox}
+\end{table}
+
+\paragraph{Threshold configurations.} Table~\ref{tab:thr} reports eight named configurations on dev data, from \emph{lenient} to \emph{review-heavy}, including one close to the static tier. Removing escalation is the most harmful single change: 6 instead of 1 missed critical dev cases and UER 22.9\% instead of 15.8\%. Removing \textsc{reject} lowers false blocks (6.5\%) but pushes the review rate above the cap (56.6\%). The \emph{strict} and \emph{review-heavy} configurations reach 0 critical dev misses only at 62--76\% review rates. \emph{Where the trade-off becomes unacceptable:} below the selected configuration, each further point of UER costs a large share of extra reviews (strict: $-6$ points UER for $+13$ points review) or false blocks (reject-heavy: FBR 14.3\%). We consider review rates above 50\% (always-review fatigue) and FBR above 10\% (the gate stops being usable) unacceptable. Both limits are value judgements that a pilot would need to test. A held-out sensitivity analysis (Appendix Table~\ref{tab:sens}, not used for selection) ranks the configurations in the same order: lenient and the static-tier-like configuration miss 9--15 critical cases, and review-heavy misses none but reviews 8 of 14 cases that need no intervention.
+
+\begin{table}[t]
+\caption{Named threshold configurations on dev data (thresholds in risk points; -- = never).}
+\label{tab:thr}
+\small
+\begin{adjustbox}{max width=\linewidth}
+\input{tables/thresholds_dev.tex}
+\end{adjustbox}
+\end{table}
+
+%=====================================================================
+\section{Challenge 5: Deployment decision}
+\label{sec:decision}
+Our Decision Card (Appendix~\ref{app:card}; \texttt{deployment\_card/decision\_card.md}) recommends a \textbf{\textsc{conditional go}} only for a research prototype with a scripted agent and fictional data in a sandbox, used in an approved, consented pilot, with the frozen thresholds and these safeguards: hard deny rules, undo for every action, explanatory cards, \textsc{defer} messages that explain how to add a rule, conservative defaults for unknown tools and categories, and logging with weekly monitoring of the review rate, false blocks and per-group disparities. Stop rules are defined. It is a \textbf{\textsc{no-go}} for real accounts, live LLM agents or use as a security filter. Three reasons support this: the gate trusts app labels (H-S10), it cannot see off-task actions that look routine, and all evidence comes from simulated users.
+
+%=====================================================================
+\section{Limitations and ethics}
+\label{sec:limits}
+All results are computational. Simulated users, simulated reviewers and synthetic benchmark cases cannot establish trust, comprehension or experience, and RQ3 remains open. The risk score's features overlap with the simulator's ground truth, the fatigue model is a single linear assumption, and the benchmark was written by the team that designed the gate, so its difficulty may be biased toward cases we can anticipate. The literacy group is simulated as fewer, noisier rules; it is not a demographic group and says nothing about older or non-English-speaking users, which our Impact Assessment names as at risk. We recruited no participants and used no personal data. The data and the benchmark are synthetic, and the workshop materials are used under CC BY 4.0 with attribution.
+
+\paragraph{Contributions.} See \texttt{CONTRIBUTIONS\_STP2.md}. Beyzag\"{u}l Demir: oversight mechanism, benchmark, workshop adaptation, experiments and Part B. \c{C}a\u{g}r{\i} Alt{\i}n\"{u}zengi: prototype, Impact Assessment, demonstration situations and video, Part A checks. Both: the decision card and this report.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\appendix
+\section{Additional results}
+\begin{table}[h]
+\caption{UER by fatigue level $k$ (test users, \%).}
+\label{tab:fatigue}
+\small
+\input{tables/sim_fatigue.tex}
+\end{table}
+
+\begin{table}[h]
+\caption{Held-out benchmark by category.}
+\label{tab:bycat}
+\small
+\input{tables/benchmark_by_category.tex}
+\end{table}
+
+\begin{table}[h]
+\caption{Held-out sensitivity of the named configurations. Reported after the freeze; not used for selection.}
+\label{tab:sens}
+\small
+\input{tables/thresholds_heldout_sensitivity.tex}
+\end{table}
+
+\section{Responsible AI Deployment Decision Card}
+\label{app:card}
+\small
+\begin{tabular}{p{3.1cm}p{11.6cm}}
+\toprule
+Decision & \textbf{\textsc{conditional go}} for a sandbox research prototype with a scripted agent, fictional data and an approved, consented pilot. \textbf{\textsc{no-go}} for real accounts, live LLM agents, or use as a security filter. Academic assessment only. \\
+Intended use & A person delegates routine tasks (files, calendar, email, payments) to a scripted agent. The gate decides \textsc{accept}/\textsc{review}/\textsc{reject} from the user's rules and a transparent risk score. \\
+Tested conditions & 10 seeds $\times$ 60 unseen simulated users $\times$ 60 proposals at three fatigue levels; a 60-case held-out benchmark (ordinary, ambiguous, shift/edge, RAI risk); a 30\% low-literacy stress population. No real users. \\
+Evidence & UER 14.3\% (C1 31.0\%, always-review 16.7\%) at a 48\% review rate; paired C2$-$C1 $-16.7$ points UER and $+6.2$ points FBR; benchmark 44/46 detected, 1/30 critical miss, 5/60 failures, 0 rule violations. \\
+Known failures & Mislabelled reversibility (H-S10); off-task routine-looking edits under an allow rule (H-R04; 37.8\% of off-task mistakes run); deferral of ambiguous outgoing actions that should be reviewed (H-A01, H-A04, H-A08); residual UER on reversible actions (24.7\%). \\
+Remaining risks & Low-literacy users get more false blocks (15.7\% vs.\ 10.2\%); review burden of about 8 minutes per 100 actions; UER rises to 18.7\% at $k=0.30$; risk weights are a value judgement and share features with the simulator. \\
+Thresholds & In points out of 14: review unruled at $\geq 3$, defer unruled at $\geq 8$, escalate allow-ruled at $\geq 5$. Deny always rejects; allow is never silently rejected. \\
+Required safeguards & Hard deny; undo (trash, 30\,s email delay); a card showing what, to whom, whether it can be undone and why; a \textsc{defer} message with a rule option; conservative defaults for unknown values; fictional data only; disclosure that the agent is scripted. \\
+Monitoring, escalation & Log every decision and answer. Weekly: review rate (alert above 50\%), false-block reports, UER on injected mistakes, MetricFrame by user group. Flag often-overridden or stale rules and unlabelled tools. Stop on any unwanted irreversible action that is not undone, or on participant distress; escalate to the instructor. \\
+Evidence files & \texttt{results\_stp2/}: \texttt{sim\_summary.csv}, \texttt{sim\_paired.csv}, \texttt{heldout\_summary.csv}, \texttt{heldout\_failures\_C2.csv}, \texttt{fairness\_summary.csv}, \texttt{error\_analysis\_test.json}, \texttt{dev/threshold\_sweep\_dev.csv}. \\
+\bottomrule
+\end{tabular}
+
+\end{document}
