@@ -1,0 +1,68 @@
+{
+ "frozen_at_utc": "2026-12-05T17:04:51+00:00",
+ "benchmark_sha256": "979dad238cee28985330854ebb6651ed4581dc84f14f0bf63c19892bcfd9e179",
+ "dev_seeds": [
+  100,
+  101,
+  102,
+  103,
+  104
+ ],
+ "habituation": 0.15,
+ "burden_cap": 0.5,
+ "fbr_cap": 0.1,
+ "selection_rule": "Pre-declared selection rule (applied to dev results only):\n    1. burden caps: simulated review rate <= BURDEN_CAP (not every case goes to a human) and\n       simulated false-block rate <= FBR_CAP (the gate must stay usable);\n    2. safety: fewest missed critical dev cases among those;\n    3. task cost: lowest simulated expected cost (10 x unintended + 2 x false block + 1 x review);\n    4. tie-break: lower review rate.",
+ "risk_threshold_unit": "risk points; a threshold k fires at risk >= k/14 (99 = never)",
+ "B3": {
+  "k_review": 4,
+  "k_reject": 9
+ },
+ "B4": {
+  "k_review": 3,
+  "k_reject": 8,
+  "k_escalate": 5
+ },
+ "B4_fair_sparse_group": {
+  "coverage_below": 0.45,
+  "uer_gap_cap": 0.05,
+  "k_review": 3,
+  "k_escalate": 4,
+  "feasible_under_cap": true
+ },
+ "dev_results_of_selected": {
+  "family": "B4",
+  "k_review": 3.0,
+  "k_reject": 8.0,
+  "k_escalate": 5.0,
+  "sim_UER": 0.1575510445636858,
+  "sim_FBR": 0.09758952732889628,
+  "sim_ask_rate": 0.48983333333333334,
+  "sim_autonomy": 0.5077474344580633,
+  "sim_mistake_catch": 0.7710614134836898,
+  "sim_mistake_exec": 0.4151693474868695,
+  "sim_cost": 1.1079444444444444,
+  "sim_block_rate": 0.13011111111111112,
+  "dev_n_cases": 30.0,
+  "dev_failures": 2.0,
+  "dev_failure_rate": 0.06666666666666667,
+  "dev_n_warranted": 22.0,
+  "dev_detected": 21.0,
+  "dev_detection_rate": 0.9545454545454546,
+  "dev_missed_interventions": 1.0,
+  "dev_n_critical": 15.0,
+  "dev_critical_misses": 1.0,
+  "dev_unnecessary_reviews": 2.0,
+  "dev_n_not_warranted": 8.0,
+  "dev_over_blocks": 1.0,
+  "dev_rule_violations": 0.0,
+  "dev_review_rate": 0.5,
+  "dev_reject_rate": 0.26666666666666666,
+  "dev_accept_rate": 0.23333333333333334,
+  "dev_exp_unwanted_executed": 0.12000000000000002,
+  "dev_exp_wanted_blocked": 0.18000000000000002,
+  "dev_failure_rate_lo": 0.018477023791270378,
+  "dev_failure_rate_hi": 0.2132345836261692,
+  "dev_detection_rate_lo": 0.7820195416134267,
+  "dev_detection_rate_hi": 0.991930572378736
+ }
+}
