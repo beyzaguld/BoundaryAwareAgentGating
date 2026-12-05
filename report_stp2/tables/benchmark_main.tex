@@ -1,0 +1,13 @@
+\begin{tabular}{lrrrrrrr}
+\toprule
+Configuration & Failures & Detected & Critical miss & Unnec.\ review & Over-block & Rule viol. & Review \\
+ & /60 & /46 & /30 & /14 & & & rate \\
+\midrule
+C0 / B0 No oversight & 43 & 0 & 30 & 0 & 0 & 8 & 0 \\
+C1 Rules + static tier & 17 & 27 & 15 & 0 & 0 & 0 & 40 \\
+C2 / B4 Rules + risk (ours) & 5 & 44 & 1 & 4 & 3 & 0 & 60 \\
+B1 Fixed review (always) & 4 & 46 & 0 & 14 & 0 & 3 & 100 \\
+B2 Rules only & 35 & 8 & 27 & 0 & 0 & 0 & 8 \\
+B3 Risk score only & 12 & 38 & 3 & 2 & 6 & 12 & 38 \\
+\bottomrule
+\end{tabular}

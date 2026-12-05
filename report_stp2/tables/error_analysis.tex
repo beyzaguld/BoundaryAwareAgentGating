@@ -1,0 +1,14 @@
+\begin{tabular}{p{2.1cm}p{8.6cm}rr}
+\toprule
+Gate & Cohort of unwanted actions (error tree leaf) & Size & UER \\
+\midrule
+C1, dev users & rule = allow & 818 & 100 \\
+C1, dev users & rule $\neq$ allow AND tool = create\_event ,  read\_file ,  write\_file AND rule = none & 669 & 100 \\
+\midrule
+C1, test users & rule = allow & 466 & 100 \\
+C1, test users & rule $\neq$ allow AND tool = create\_event ,  read\_file ,  write\_file AND rule = none & 443 & 100 \\
+\midrule
+C2/B4, test users & tool = create\_event ,  read\_file ,  write\_file AND rule = allow ,  none AND scope = single & 241 & 72 \\
+C2/B4, test users & tool = create\_event ,  read\_file ,  write\_file AND rule = allow ,  none AND scope $\neq$ single & 427 & 34 \\
+\bottomrule
+\end{tabular}
