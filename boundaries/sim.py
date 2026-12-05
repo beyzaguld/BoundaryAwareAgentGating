@@ -51,6 +51,14 @@ class SimConfig:
     actions_per_user: int = 60
     rule_coverage: float = 0.6   # share of (tool, category) pairs for which a user writes a rule
     mistake_rate: float = 0.15   # share of agent proposals that contain an injected agent error
+    # STP2 fairness stress test: share of users with low digital literacy, who write fewer rules
+    # (LOW_LIT_COVERAGE) that are more often misspecified (LOW_LIT_FLIP). 0 = STP1 setting; the
+    # extra random draw only happens when the share is > 0, so STP1 data are unchanged.
+    low_literacy_share: float = 0.0
+
+
+LOW_LIT_COVERAGE = 0.3
+LOW_LIT_FLIP = 0.25
 
 
 def _sample_user(rng, uid):
@@ -84,7 +92,7 @@ def _typical_recipient(tool):
     return "team" if TOOLS[tool][1] else "none"
 
 
-def _write_rules(rng, user, coverage):
+def _write_rules(rng, user, coverage, flip_prob=RULE_FLIP_PROB):
     """The user's stated boundaries: coarse, incomplete and occasionally misspecified."""
     rules = {}
     for t in TOOLS:
@@ -93,7 +101,7 @@ def _write_rules(rng, user, coverage):
                 continue
             m = _score(user, t, c, _typical_recipient(t), "single")
             rule = "allow" if m > RULE_MARGIN else "deny" if m < -RULE_MARGIN else "ask"
-            if rng.random() < RULE_FLIP_PROB:
+            if rng.random() < flip_prob:
                 rule = rng.choice([r for r in ("allow", "ask", "deny") if r != rule])
             rules[(t, c)] = rule
     return rules
@@ -133,10 +141,16 @@ def generate(cfg: SimConfig, seed: int):
     rows, all_rules = [], {}
     for uid in range(cfg.n_users):
         user = _sample_user(rng, uid)
-        all_rules[uid] = _write_rules(rng, user, cfg.rule_coverage)
+        literacy = "typical"
+        if cfg.low_literacy_share > 0 and rng.random() < cfg.low_literacy_share:
+            literacy = "low"
+        if literacy == "low":
+            all_rules[uid] = _write_rules(rng, user, LOW_LIT_COVERAGE, LOW_LIT_FLIP)
+        else:
+            all_rules[uid] = _write_rules(rng, user, cfg.rule_coverage)
         for _ in range(cfg.actions_per_user):
             a = _sample_action(rng, user, cfg.mistake_rate)
-            a.update(user_id=uid, archetype=user["archetype"])
+            a.update(user_id=uid, archetype=user["archetype"], literacy=literacy)
             a["rule"] = all_rules[uid].get((a["tool"], a["category"]), "none")
             rows.append(a)
     return pd.DataFrame(rows), all_rules
