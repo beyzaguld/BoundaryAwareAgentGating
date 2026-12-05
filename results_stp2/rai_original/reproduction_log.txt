@@ -1,0 +1,18 @@
+== Fairlearn (credit-card default, biased LIMIT_BAL)
+                                Unmitigated  ThresholdOptimizer
+Overall selection rate                0.268               0.370
+Demographic parity difference         0.051               0.018
+Demographic parity ratio              0.822               0.953
+Overall balanced error rate           0.221               0.316
+Balanced error rate difference        0.176               0.003
+False positive rate difference        0.009               0.004
+False negative rate difference        0.342               0.009
+Equalized odds difference             0.342               0.009
+Overall AUC                           0.852               0.684
+AUC difference                        0.190               0.003
+== Error Analysis (wine, SVC): 25 errors on 89 test cases
+malic_acid > 2.26 AND color_intensity > 4.13 AND alcalinity_of_ash <= 19.75: 9/11 errors
+malic_acid > 2.26 AND color_intensity > 4.13 AND alcalinity_of_ash > 19.75: 8/15 errors
+malic_acid <= 2.26 AND proline > 622.50 AND color_intensity <= 3.87: 5/11 errors
+malic_acid > 2.26 AND color_intensity <= 4.13: 2/10 errors
+malic_acid <= 2.26 AND proline > 622.50 AND color_intensity > 3.87: 1/21 errors
