@@ -2,3 +2,5 @@ __pycache__/
 *.pyc
 .DS_Store
 .venv/
+# prototype session logs are written locally while testing; copy the ones you report into results
+prototype/logs/

@@ -8,10 +8,13 @@ Two views share one session:
   Participant         the person in the study: welcome -> rules -> task -> activity. The participant
                       never sees the condition name or the risk score (blinding), only the card's reason.
 Sessions live in a server-side registry, so the console and the participant can use different browser
-tabs and a participant tab can rejoin after a page reload.
+tabs and a participant tab can rejoin after a page reload. Every session writes its log to
+prototype/logs/ (or $PROTOTYPE_LOG_DIR): <session_id>.csv and <session_id>_meta.json.
 This file only renders; the flow is prototype/session.py and the gate is the shared code in boundaries/.
 """
 import html
+import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -27,8 +30,8 @@ if str(ROOT) not in sys.path:
 from boundaries.sim import CATEGORIES, TOOLS  # noqa: E402
 from prototype.gate_adapter import CONDITIONS, DEFAULT_CONDITION, load_configs  # noqa: E402
 from prototype.scenarios import PER_CASE, load_cases, pair, scenarios, templates  # noqa: E402
-from prototype.session import (EXECUTED_APPROVED, EXECUTED_UNASKED, NOT_EXECUTED_REJECTED,  # noqa: E402
-                               STAGES, Session)
+from prototype.session import (EXECUTED_APPROVED, EXECUTED_UNASKED, FINAL_CHECK,  # noqa: E402
+                               NOT_EXECUTED_REJECTED, STAGES, Session)
 from prototype.story import (CATEGORY_LABEL, DISCLOSURE, PERSONA, RECIPIENT_LABEL, SCOPE_LABEL,  # noqa: E402
                              STATUS_LABEL, TOOL_LABEL, WORKSPACE_INTRO, friendly_reason, label, target_for)
 
@@ -50,6 +53,7 @@ CFGS, CASES = resources()
 REG = session_registry()
 SCEN = scenarios(CASES)
 ss = st.session_state
+LOG_DIR = Path(os.environ.get("PROTOTYPE_LOG_DIR", ROOT / "prototype" / "logs"))
 
 STAGE_TITLES = {"welcome": "① Welcome", "rules": "② Your rules", "task": "③ The task", "activity": "④ Your activity"}
 RULE_SHOWN = {"allow": "Allow", "ask": "Ask", "deny": "Deny", "none": "–", PER_CASE: "Varies"}
@@ -67,7 +71,7 @@ def prepare_session():
     ids = SCEN[ss.cons_scenario]
     sid = f"{time.strftime('%Y%m%d-%H%M%S')}-{len(REG) + 1}"
     S = Session(CASES, CFGS, ids, templates(CASES, ids)[ss.cons_template], ss.cons_condition, ss.cons_undo,
-                scenario=ss.cons_scenario, template=ss.cons_template, session_id=sid)
+                scenario=ss.cons_scenario, template=ss.cons_template, session_id=sid, log_dir=LOG_DIR)
     REG[sid] = S
     ss.S = S
     ss.cons_watch = sid          # the watch list must follow the new session, not keep the old choice
@@ -106,9 +110,11 @@ def console():
         sid = c1.selectbox("Session", ids, index=ids.index(current), format_func=session_label, key="cons_watch")
         c2.button("↻ Refresh", use_container_width=True, help="Show the participant's latest steps.")
         S = REG[sid]
+        S.tick()
         ss.S = S
         m = st.columns(4)
-        m[0].metric("Participant stage", STAGE_TITLES[S.stage])
+        m[0].metric("Participant stage",
+                    f"Finished ({S.end_reason})" if S.closed else STAGE_TITLES[S.stage])
         m[1].metric("Proposals done", f"{S.step} / {len(S.case_ids)}")
         m[2].metric("Undo group", "on" if S.env.undo_enabled else "off")
         m[3].metric("Start template", S.template.split(" (")[0])
@@ -133,6 +139,13 @@ def console():
             st.dataframe(pd.DataFrame(S.log)[cols], hide_index=True, use_container_width=True)
         else:
             st.caption("No decisions yet.")
+        d1, d2 = st.columns(2)
+        d1.download_button("⬇ Download log (CSV)", S.log_csv(), file_name=f"{S.session_id}.csv",
+                           mime="text/csv", use_container_width=True)
+        d2.download_button("⬇ Download session info (JSON)", json.dumps(S.meta(), indent=1),
+                           file_name=f"{S.session_id}_meta.json", mime="application/json",
+                           use_container_width=True)
+        st.caption(f"Also saved automatically after every step to `{LOG_DIR / (S.session_id + '.csv')}`.")
 
 
 # ================================================================== participant: shared pieces
@@ -190,6 +203,16 @@ def live_countdowns(items):
         height=28 * len(items) + 6)
 
 
+def final_check_countdown(deadline):
+    """Browser-side countdown of the final check (the server closes the session on the next rerun)."""
+    components.html(
+        "<style>body{font-family:'Source Sans Pro',sans-serif;font-size:17px;margin:0;color:#808495}"
+        "b{color:#e8883a}</style><div>⏱ Final check: <b id='c'></b></div>"
+        f"<script>const d={deadline};function t(){{const s=Math.max(0,Math.round(d-Date.now()/1000));"
+        "document.getElementById('c').textContent=s>0?(s+' s left to review and undo'):"
+        "'time is up — press Finish';}}t();setInterval(t,500);</script>", height=30)
+
+
 def on_undo(S, entry_id):
     ok, msg = S.undo(entry_id)
     st.toast(msg if ok else f"Cannot undo: {msg}")
@@ -213,9 +236,9 @@ def undo_panel(S):
             st.button(f"↩️ Undo: {r['target']}", key=f"undo_{r['entry_id']}", on_click=on_undo,
                       args=(S, r["entry_id"]),
                       help="Possible until the email is sent (see the countdown)." if limited
-                      else "Possible until you finish the session.")
+                      else "Possible until the end of the final check.")
         if any(S.env.undo_deadline(r["entry_id"]) is None for r in rows):
-            st.caption("Items in the trash and earlier versions can be restored until you finish.")
+            st.caption("Items in the trash and earlier versions can be restored until the end of the final check.")
 
 
 def workspace(S):
@@ -388,13 +411,20 @@ def activity_stage(S):
     left, right = st.columns([3, 2], gap="large")
     with left:
         st.header("Your activity")
-        st.caption("Everything the assistant proposed, and what happened.")
+        if S.closed:
+            st.success("Your session is finished. Thank you!")
+            st.caption("Nothing can be changed any more. Waiting emails have been sent.")
+        else:
+            st.caption(f"Everything the assistant proposed, and what happened. You have {FINAL_CHECK:.0f} seconds "
+                       "for a final check: undo anything you do not want, then press Finish.")
+            final_check_countdown(S.review_deadline)
+            st.button("Finish", type="primary", on_click=S.finish)
         for r in S.log:
             with st.container(border=True):
                 st.markdown(f"**{r['input']}**  \n{outcome_line(r)}")
-        st.success("You are done. Thank you!")
     with right:
-        undo_panel(S)
+        if not S.closed:
+            undo_panel(S)
         workspace(S)
 
 
@@ -415,7 +445,7 @@ def participant():
     if S is None or S.session_id not in REG:
         join_screen()
         return
-    S.env.tick()
+    S.tick()                    # sends due emails; closes the session when the final check has run out
     stage_header(S)
     {"welcome": welcome, "rules": rules_stage, "task": task_stage, "activity": activity_stage}[S.stage](S)
 

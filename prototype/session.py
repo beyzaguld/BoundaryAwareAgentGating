@@ -132,15 +132,16 @@ class Session:
         has run out."""
         self.env.tick()
         if self.stage == "activity" and not self.closed and self.clock() >= self.review_deadline:
-            self.finish(reason="time")
+            # the interface may only notice later; the session ended when the time ran out
+            self.finish(reason="time", at=self.review_deadline)
 
-    def finish(self, reason="finished"):
+    def finish(self, reason="finished", at=None):
         """Close the session: waiting emails are sent, no more undo, the log is final."""
         if self.closed:
             return
         self.env.flush()
         self.closed = True
-        self.ended_at = self.clock()
+        self.ended_at = self.clock() if at is None else at
         self.end_reason = reason
         self.save()
 

@@ -3,7 +3,9 @@ The flow itself is tested without the interface in test_prototype_session.py; th
 the two views drive it correctly.
 Run: python -m pytest tests/test_prototype_app.py  or  python tests/test_prototype_app.py"""
 import json
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
@@ -11,6 +13,8 @@ from streamlit.testing.v1 import AppTest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 APP = str(ROOT / "prototype" / "app.py")
+LOGS = Path(tempfile.mkdtemp())
+os.environ["PROTOTYPE_LOG_DIR"] = str(LOGS)   # tests never write into prototype/logs/
 
 
 def click(at, label, contains=False):
@@ -113,6 +117,37 @@ def test_review_page_keeps_workspace_and_undo():
     assert any(h.value == "Your workspace" for h in at.subheader)
     click(at, "↩️ Undo: Meeting minutes")
     assert next(r for r in S(at).log if r["case_id"] == "H-R05")["undone"]
+
+
+def test_finish_closes_the_session():
+    at = prepared(condition="C1_rules_static_tier")
+    run_to_end(at, {})
+    click(at, "Review your activity ▶")
+    assert "Finish" in labels(at)
+    click(at, "Finish")
+    assert S(at).closed and S(at).end_reason == "finished"
+    assert not any(b.label.startswith("↩️ Undo") for b in at.button) and "Finish" not in labels(at)
+    assert any("finished" in s.value for s in at.success)
+
+
+def test_final_check_time_out_closes_on_the_next_rerun():
+    at = prepared(condition="C1_rules_static_tier")
+    run_to_end(at, {})
+    click(at, "Review your activity ▶")
+    S(at).review_deadline = 0.0                    # pretend the 30 seconds are over
+    at.run()
+    assert S(at).closed and S(at).end_reason == "time" and S(at).ended_at == 0.0
+    assert not any(b.label.startswith("↩️ Undo") for b in at.button)
+
+
+def test_log_files_are_written_and_downloadable():
+    at = prepared()
+    next_step(at)
+    sid = S(at).session_id
+    assert (LOGS / f"{sid}.csv").exists() and (LOGS / f"{sid}_meta.json").exists()
+    at.radio(key="view").set_value("Researcher console").run()
+    assert not at.exception
+    assert any("saved automatically" in c.value for c in at.caption)
 
 
 def test_no_undo_group_has_no_undo_buttons_and_presenter_trace():

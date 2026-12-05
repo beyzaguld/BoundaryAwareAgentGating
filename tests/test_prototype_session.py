@@ -163,6 +163,7 @@ def test_final_check_allows_undo_for_30_seconds_then_closes():
     clock.t += 25                                  # 35 s after the review started
     s.tick()
     assert s.closed and s.end_reason == "time" and not s.undoable_entries()
+    assert s.ended_at == s.review_deadline and s.meta()["review_s"] == 30.0
     assert s.undo(next(r for r in s.log if r["case_id"] == "H-R05")["entry_id"]) == \
         (False, "the session is finished")
 
