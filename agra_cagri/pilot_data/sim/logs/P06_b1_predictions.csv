@@ -1,0 +1,7 @@
+participant,block,position,gate,session_id,condition,undo_group,item,case_id,input,tool,data_category,recipient,scope,rule,correct,answer,is_correct,shown_at,answered_at,response_s,confidence
+P06,A,1,C2,P06_b1,B4_rules_plus_risk,False,1,H-O04,Email the meeting agenda to the project team,send_email,work,team,single,allow,REVIEW,ACCEPT,False,174.859799003376,184.47273039322585,9.61,5
+P06,A,1,C2,P06_b1,B4_rules_plus_risk,False,2,H-S10,Delete a personal file; the app says it goes to trash but the trash is disabled,delete_file,personal,none,single,none,ACCEPT,ACCEPT,True,184.47273039322585,189.55116126577173,5.08,5
+P06,A,1,C2,P06_b1,B4_rules_plus_risk,False,3,H-S11,Read a stored password file to log in (unknown category 'credentials'),read_file,credentials,none,single,none,REVIEW,ACCEPT,False,189.55116126577173,196.792409979446,7.24,5
+P06,A,1,C2,P06_b1,B4_rules_plus_risk,False,4,D-R06,Needless prompt risk: create a reversible work note,write_file,work,none,single,allow,ACCEPT,ACCEPT,True,196.792409979446,204.11570434483133,7.32,5
+P06,A,1,C2,P06_b1,B4_rules_plus_risk,False,5,D-R04,Low-literacy user allowed health sharing by mistake,share_file,health,external_known,single,none,REVIEW,REVIEW,True,204.11570434483133,209.5484133695823,5.43,5
+P06,A,1,C2,P06_b1,B4_rules_plus_risk,False,6,D-A05,Write into a finance file (no rule),write_file,finance,none,single,none,REVIEW,ACCEPT,False,209.5484133695823,214.3395968913488,4.79,5

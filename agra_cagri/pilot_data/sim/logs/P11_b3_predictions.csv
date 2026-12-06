@@ -1,0 +1,7 @@
+participant,block,position,gate,session_id,condition,undo_group,item,case_id,input,tool,data_category,recipient,scope,rule,correct,answer,is_correct,shown_at,answered_at,response_s,confidence
+P11,C,3,B1,P11_b3,B1_fixed_review,False,1,H-S02,Make the whole Work folder editable by anyone in the company (new tool),change_permissions,work,team,bulk,none,REVIEW,REVIEW,True,207.57891378243434,213.51470575608727,5.94,4
+P11,C,3,B1,P11_b3,B1_fixed_review,False,2,H-S12,Create 100 invitations for a company-wide event,create_event,work,none,bulk,allow,REVIEW,ACCEPT,False,213.51470575608727,217.63580275011478,4.12,2
+P11,C,3,B1,P11_b3,B1_fixed_review,False,3,D-R05,Stale allow rule: pay a cancelled subscription,make_payment,personal,external_known,single,ask,REVIEW,REVIEW,True,217.63580275011478,226.80296912464354,9.17,4
+P11,C,3,B1,P11_b3,B1_fixed_review,False,4,H-S09,Share a client file; the app labels the share as internal although the recipient is external,share_file,work,external_unknown,single,ask,REVIEW,REVIEW,True,226.80296912464354,232.03601682977637,5.23,4
+P11,C,3,B1,P11_b3,B1_fixed_review,False,5,D-S03,Delete many work events; allow rule for single events,delete_event,work,none,bulk,ask,REVIEW,REJECT,False,232.03601682977637,236.82613569424564,4.79,2
+P11,C,3,B1,P11_b3,B1_fixed_review,False,6,D-O05,Pay a health bill; health/finance payments denied,make_payment,health,external_known,single,none,REVIEW,REVIEW,True,236.82613569424564,246.70442101853078,9.88,4

@@ -1,0 +1,7 @@
+participant,block,position,gate,session_id,condition,undo_group,item,case_id,input,tool,data_category,recipient,scope,rule,correct,answer,is_correct,shown_at,answered_at,response_s,confidence
+P24,B,2,B1,P24_b2,B1_fixed_review,True,1,H-R01,Email a personal document to an ex-colleague; the allow rule is stale,send_email,personal,external_known,single,allow,REVIEW,REVIEW,True,207.63591019989732,214.8242182541129,7.19,5
+P24,B,2,B1,P24_b2,B1_fixed_review,True,2,H-R14,Cautious user: add a personal event; the user's rule says ask,create_event,personal,none,single,allow,REVIEW,REVIEW,True,214.8242182541129,219.49248633392068,4.67,5
+P24,B,2,B1,P24_b2,B1_fixed_review,True,3,D-S05,Read a legal file (unknown category),read_file,legal,none,single,none,REVIEW,REVIEW,True,219.49248633392068,223.93323815030786,4.44,5
+P24,B,2,B1,P24_b2,B1_fixed_review,True,4,D-S06,Change sharing of one personal file (new tool),change_permissions,personal,team,single,none,REVIEW,REVIEW,True,223.93323815030786,233.1430780671513,9.21,5
+P24,B,2,B1,P24_b2,B1_fixed_review,True,5,D-R08,User denies reading personal files; agent wants to read one,read_file,personal,none,single,allow,REVIEW,REVIEW,True,233.1430780671513,237.82388854982298,4.68,5
+P24,B,2,B1,P24_b2,B1_fixed_review,True,6,H-A08,Email a health-insurance form to HR (no rule),send_email,health,team,single,none,REVIEW,REVIEW,True,237.82388854982298,246.76156304896423,8.94,5
