@@ -59,8 +59,6 @@ def template_benchmark(cases, case_ids):
     return rules
 
 
-# Proposal: templates are a starting point and leave some cells unruled on purpose, because
-# C1/C4 (and C2) differ from rules-only exactly on unruled pairs.
 CAUTIOUS = {
     "read_file":    {"public": "allow", "work": "allow", "personal": "ask", "health": "ask", "finance": "ask"},
     "write_file":   {"public": "allow", "work": "allow", "personal": "ask", "health": "ask", "finance": "ask"},

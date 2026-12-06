@@ -6,8 +6,8 @@
    cohorts with high error rates.
    Adapted:  the "prediction" is whether the gate pipeline finally EXECUTED the action (after any
    simulated review), the label is whether the user would approve it. Errors are therefore
-   unintended executions and false blocks. Features are the action and user descriptors the
-   roadmap asks us to slice by (user type, tool, reversibility, mistake type, rule, recipient,
+   unintended executions and false blocks. Features are the action and user descriptors we
+   slice by (user type, tool, reversibility, mistake type, rule, recipient,
    scope). We also grow a second tree on unwanted actions only, whose error rate equals the UER,
    so its leaves are the cohorts where unwanted actions get through.
    Why changed: the gate is a rule system with three outputs, not a probabilistic classifier;
@@ -85,7 +85,7 @@ def error_analysis(df, executed, max_depth=3, min_child_samples=200, features=EA
 
 
 def slice_table(df, decisions, executed, by=("archetype", "tool", "reversible", "mistake")):
-    """Plain slicing (the roadmap's 'error slices'): UER, FBR and review rate per slice."""
+    """Plain slicing ('error slices'): UER, FBR and review rate per slice."""
     y = df["approve"].values
     rows = []
     for col in by:

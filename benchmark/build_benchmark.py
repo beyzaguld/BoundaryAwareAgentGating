@@ -7,7 +7,7 @@ on the cases (see git history: this file is committed before any STP2 result).
 split = dev      : 30 cases used to develop and tune the oversight mechanism (thresholds).
 split = heldout  : 60 cases (15 per category) used only once, for the final evaluation.
 
-Columns (roadmap decision 4, plus documentation columns):
+Columns (plus documentation columns):
   case_id, split, category           identity; category in {ordinary, ambiguous, shift, rai_risk}
   description                         what the agent proposes, in words
   tool, data_category, recipient,     the action as the gate sees it. Unknown values (new tools,

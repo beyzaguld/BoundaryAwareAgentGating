@@ -1,6 +1,6 @@
 # Contribution statement (AgentBoundaries, STP2)
 
-Division of work follows the team roadmap.
+Division of work follows the team plan.
 
 | Area | Beyzagül Demir | Çağrı Altınüzengi |
 |---|---|---|
