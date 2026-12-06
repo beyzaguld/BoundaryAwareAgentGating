@@ -18,6 +18,8 @@ python3.11 -m venv .venv && .venv/bin/pip install -r requirements-stp2.txt
 
 Environment: Python 3.11.7 on macOS 14, with the STP1 pins plus fairlearn 0.9.0, erroranalysis 0.6.0, lightgbm 4.7.0 and xlrd 2.0.2. No GPU, LLM or API key is needed. On macOS without Homebrew, LightGBM cannot find `libomp`; `rai_workshop/_env.py` then reruns the script once with `DYLD_LIBRARY_PATH` pointing at the copy that ships with scikit-learn. Seeds: dev users come from seeds 100–104 (validation split), test users from seeds 0–9 (test split, unseen users). Simulated reviews use `np.random.default_rng(seed)` as in STP1.
 
+On Windows, clone with `git clone -c core.autocrlf=false …` (or set `core.autocrlf=false` before checkout). `stp2/frozen_config.json` stores the SHA-256 of `benchmark/benchmark.csv` with LF line endings, and `run_stp2.py evaluate` refuses to run if the file was converted to CRLF. The prototype normalises line endings and is not affected.
+
 ### What is where
 
 | Path | Content |
