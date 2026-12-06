@@ -12,19 +12,23 @@ Outcomes per block (participant x gate):
   confidence_p    confidence mapped to a probability of being correct: 1 -> 1/3 (chance), 5 -> 1
   overconfidence  mean confidence_p minus accuracy                                 (calibration bias)
   brier           mean (confidence_p - correct)^2, binary form, 0 best             (calibration)
-  recovered       share of the block's injected mistakes that are not in effect at the end
-                  (blocked by the gate, rejected on a card, or undone)             (RQ2, primary)
-  human_recovery  of the mistakes the gate did not block: share rejected or undone
+  human_recovery  of the injected mistakes the gate did not block (they reached the person on a
+                  card or ran): share not in effect at the end, i.e. rejected or undone  (RQ2, primary)
+  recovered       share of all injected mistakes not in effect at the end, gate blocks included
   undo_s          seconds from execution to undo of an injected mistake
   uer             share of unwanted actions executed and not undone (secondary)
 Confirmatory tests (pre-specified; see PROTOCOL.md):
   H1  accuracy C2 vs C1, paired t-test (two-sided), Cohen's dz, 95% CI; Wilcoxon signed-rank if the
       paired differences fail Shapiro-Wilk (p < .05)
-  H2  recovered, undo vs no undo (participant means over the three blocks), Welch t-test, Cohen's d,
-      95% CI; Mann-Whitney U if a group fails Shapiro-Wilk
-  Holm correction over H1 and H2.
+  H2  human_recovery, undo vs no undo (participant means over the complete blocks), Welch t-test,
+      Cohen's d, 95% CI; Mann-Whitney U if a group fails Shapiro-Wilk
+  Holm correction over H1 and H2. Each result is then read with the smallest effect of interest
+  (SESOI): positive, negative or inconclusive (interpret()).
+Exclusions (exclusions()): a block counts only if all 12 proposals and all 6 items were answered;
+H1 needs complete C1 and C2 blocks, H2 needs at least two complete blocks.
 Exploratory: item-level Bayesian logistic mixed model for H1 (crossed random intercepts for
-participant and item), gate x undo linear mixed model for recovery, Spearman rho between
+participant and item; block position and start template as covariates), gate x undo linear
+mixed model for recovery (same covariates), Spearman rho between
 comprehension and recovery, AUROC2 of confidence (type-2 sensitivity).
 """
 import argparse
@@ -43,6 +47,9 @@ if str(ROOT) not in sys.path:
 
 GATES = ["B1", "C1", "C2"]
 ALPHA = 0.05
+TASK_SIZE, N_ITEMS = 12, 6
+# smallest effects of interest and the predicted direction (PROTOCOL.md, section 7)
+SESOI = {"H1": -0.10, "H2": 0.15}   # H1: C2 lower than C1 by 10 points; H2: undo higher by 15 points
 
 
 def conf_to_p(c):
@@ -94,6 +101,7 @@ def block_outcomes(meta, logs, preds):
             "undo_s": undone["undo_after_s"].mean() if len(undone) else np.nan,
             "uer": (unwanted["executed"] & ~unwanted["undone"].astype(bool)).mean() if len(unwanted) else np.nan,
             "reviews": lg["decision"].eq("REVIEW").sum(),
+            "proposals_done": len(lg), "items_answered": len(p),
         })
     return pd.DataFrame(rows)
 
@@ -152,16 +160,54 @@ def holm(ps):
     return adj
 
 
-def confirmatory(blocks):
-    wide = blocks.pivot_table(index="participant", columns="gate", values="accuracy")
+def exclusions(blocks):
+    """Mark complete blocks and which participants enter H1 and H2. Returns (blocks, report)."""
+    b = blocks.copy()
+    b["complete"] = (b["proposals_done"] == TASK_SIZE) & (b["items_answered"] == N_ITEMS)
+    full = b[b["complete"]]
+    gates = full.groupby("participant")["gate"].apply(set)
+    h1 = {p for p, g in gates.items() if {"C1", "C2"} <= g}
+    h2 = set(full.groupby("participant").size().loc[lambda s: s >= 2].index)
+    rep = pd.DataFrame({"participant": sorted(b["participant"].unique())})
+    rep["complete_blocks"] = rep["participant"].map(full.groupby("participant").size()).fillna(0).astype(int)
+    rep["in_H1"] = rep["participant"].isin(h1)
+    rep["in_H2"] = rep["participant"].isin(h2)
+    return b, rep
+
+
+def interpret(row):
+    """positive: Holm p < .05 and the estimate reaches the SESOI in the predicted direction;
+    negative: the 90% CI excludes the SESOI (an effect of that size is unlikely);
+    inconclusive: otherwise."""
+    s = SESOI[row["hypothesis"]]
+    half90 = (row["ci_high"] - row["ci_low"]) / 2 * stats.norm.ppf(0.95) / stats.norm.ppf(0.975)
+    lo90, hi90 = row["diff"] - half90, row["diff"] + half90
+    reaches = row["diff"] <= s if s < 0 else row["diff"] >= s
+    if row["p_holm"] < ALPHA and reaches:
+        return "positive"
+    if (s < 0 and lo90 > s) or (s > 0 and hi90 < s):
+        return "negative"
+    return "inconclusive"
+
+
+def confirmatory(blocks, report=None):
+    if report is None:
+        blocks, report = exclusions(blocks)
+    full = blocks[blocks["complete"]]
+    d1 = full[full["participant"].isin(report.loc[report["in_H1"], "participant"])]
+    wide = d1.pivot_table(index="participant", columns="gate", values="accuracy")
     h1 = {"hypothesis": "H1", "outcome": "prediction accuracy", "comparison": "C2 - C1 (within)",
           **paired_test(wide["C1"], wide["C2"])}
-    per_p = blocks.groupby(["participant", "undo"])["recovered"].mean().reset_index()
-    h2 = {"hypothesis": "H2", "outcome": "mistakes recovered", "comparison": "undo - no undo (between)",
-          **welch_test(per_p.loc[per_p["undo"] == "no_undo", "recovered"],
-                       per_p.loc[per_p["undo"] == "undo", "recovered"])}
+    d2 = full[full["participant"].isin(report.loc[report["in_H2"], "participant"])]
+    per_p = d2.groupby(["participant", "undo"])["human_recovery"].mean().reset_index()
+    h2 = {"hypothesis": "H2", "outcome": "recovery of mistakes that reached the person",
+          "comparison": "undo - no undo (between)",
+          **welch_test(per_p.loc[per_p["undo"] == "no_undo", "human_recovery"],
+                       per_p.loc[per_p["undo"] == "undo", "human_recovery"])}
     res = pd.DataFrame([h1, h2])
     res["p_holm"] = holm(res["p"].to_numpy())
+    res["sesoi"] = res["hypothesis"].map(SESOI)
+    res["interpretation"] = res.apply(interpret, axis=1)
     return res
 
 
@@ -173,11 +219,11 @@ def exploratory(blocks, preds):
     # item-level Bayesian logistic mixed model: crossed random intercepts (participant, item)
     try:
         from statsmodels.genmod.bayes_mixed_glm import BinomialBayesMixedGLM
-        d = preds[preds["gate"].isin(["C1", "C2"])].copy()
+        d = preds[preds["gate"].isin(["C1", "C2"])].merge(blocks[["session_id", "template"]], on="session_id")
         d["y"] = d["is_correct"].astype(int)
         d["c2"] = (d["gate"] == "C2").astype(int)
-        model = BinomialBayesMixedGLM.from_formula("y ~ c2 + position", {"participant": "0 + C(participant)",
-                                                                         "item": "0 + C(case_id)"}, d)
+        model = BinomialBayesMixedGLM.from_formula("y ~ c2 + position + C(template)",
+                                                   {"participant": "0 + C(participant)", "item": "0 + C(case_id)"}, d)
         fit = model.fit_vb()
         i = list(model.exog_names).index("c2")
         out["h1_glmm_c2_logodds"] = {"mean": float(fit.fe_mean[i]), "sd": float(fit.fe_sd[i])}
@@ -186,8 +232,10 @@ def exploratory(blocks, preds):
     # gate x undo on recovery (linear mixed model, random intercept per participant)
     try:
         import statsmodels.formula.api as smf
-        fit = smf.mixedlm("recovered ~ C(gate, Treatment('C1')) * C(undo, Treatment('no_undo')) + position",
-                          blocks, groups=blocks["participant"]).fit()
+        d = blocks.dropna(subset=["human_recovery"])
+        fit = smf.mixedlm("human_recovery ~ C(gate, Treatment('C1')) * C(undo, Treatment('no_undo')) + position"
+                          " + C(template)",
+                          d, groups=d["participant"]).fit()
         out["recovery_gate_x_undo"] = {k: {"coef": float(fit.params[k]), "p": float(fit.pvalues[k])}
                                        for k in fit.params.index if ":" in k}
     except Exception as e:
@@ -195,8 +243,8 @@ def exploratory(blocks, preds):
     # RQ3: comprehension (C1 and C2 blocks) vs recovery, per participant
     per_p = blocks.groupby("participant").agg(
         comprehension=("accuracy", lambda s: s[blocks.loc[s.index, "gate"].isin(["C1", "C2"])].mean()),
-        recovered=("recovered", "mean"))
-    rho, p = stats.spearmanr(per_p["comprehension"], per_p["recovered"])
+        recovered=("human_recovery", "mean"))
+    rho, p = stats.spearmanr(per_p["comprehension"], per_p["recovered"], nan_policy="omit")
     out["rq3_spearman"] = {"rho": float(rho), "p": float(p), "n": len(per_p)}
     a2 = auroc2(preds)
     out["auroc2"] = {"mean": float(a2.mean()), "n_defined": int(a2.notna().sum())}
@@ -217,24 +265,24 @@ def fmt_p(p):
 
 
 def latex_tables(res, by_gate, by_undo, label, out):
-    lines = [r"\begin{tabular}{llrrrrlrr}", r"\toprule",
-             r"Hypothesis & Comparison & $M_a$ & $M_b$ & Diff. & 95\% CI & Test & Effect & $p_\text{Holm}$ \\",
+    lines = [r"\begin{tabular}{llrrrrlrrl}", r"\toprule",
+             r"Hypothesis & Comparison & $M_a$ & $M_b$ & Diff. & 95\% CI & Test & Effect & $p_\text{Holm}$ & Reading \\",
              r"\midrule"]
     for _, r in res.iterrows():
         lines.append(f"{r['hypothesis']} ({r['outcome']}) & {r['comparison']} & {r['mean_a']:.3f} & {r['mean_b']:.3f} & "
                      f"{r['diff']:+.3f} & [{r['ci_low']:+.3f}, {r['ci_high']:+.3f}] & {r['test']} & "
-                     f"{r['effect_name']} = {r['effect']:.2f} & {fmt_p(r['p_holm'])} \\\\")
+                     f"{r['effect_name']} = {r['effect']:.2f} & {fmt_p(r['p_holm'])} & {r['interpretation']} \\\\")
     lines += [r"\bottomrule", r"\end{tabular}"]
     (out / "table_confirmatory.tex").write_text(f"% {label}\n" + "\n".join(lines) + "\n", encoding="utf8")
     lines = [r"\begin{tabular}{lrrrrrr}", r"\toprule",
-             r"Gate & Accuracy & Balanced acc. & Ask-all floor & Overconfidence & Brier & Recovered \\", r"\midrule"]
+             r"Gate & Accuracy & Balanced acc. & Ask-all floor & Overconfidence & Brier & Recovery \\", r"\midrule"]
     for g in GATES:
         if g in by_gate.index:
             r = by_gate.loc[g]
             lines.append(f"{g} & {r[('accuracy', 'mean')]:.3f} ({r[('accuracy', 'std')]:.3f}) & "
                          f"{r[('balanced_acc', 'mean')]:.3f} & {r[('ask_baseline', 'mean')]:.3f} & "
                          f"{r[('overconfidence', 'mean')]:+.3f} & {r[('brier', 'mean')]:.3f} & "
-                         f"{r[('recovered', 'mean')]:.3f} \\\\")
+                         f"{r[('human_recovery', 'mean')]:.3f} \\\\")
     lines += [r"\bottomrule", r"\end{tabular}"]
     (out / "table_descriptives.tex").write_text(f"% {label}\n" + "\n".join(lines) + "\n", encoding="utf8")
 
@@ -258,14 +306,14 @@ def figures(blocks, label, out):
     ax.set_title("RQ1 comprehension")
     ax.legend(fontsize=7, loc="lower right")
     ax = axes[1]
-    rec = blocks.groupby(["gate", "undo"])["recovered"].agg(["mean", "std", "count"]).reset_index()
+    rec = blocks.groupby(["gate", "undo"])["human_recovery"].agg(["mean", "std", "count"]).reset_index()
     for k, (u, col) in enumerate((("no_undo", "C1"), ("undo", "C2"))):
         sub = rec[rec["undo"] == u].set_index("gate").loc[GATES]
         ax.bar(np.arange(3) + (k - 0.5) * 0.38, sub["mean"], 0.38, yerr=1.96 * sub["std"] / np.sqrt(sub["count"]),
                color=col, capsize=3, label=u.replace("_", " "))
     ax.set_xticks(range(3), GATES)
     ax.set_ylim(0, 1.05)
-    ax.set_ylabel("Injected mistakes recovered")
+    ax.set_ylabel("Recovery (mistakes reaching the person)")
     ax.set_title("RQ2 recovery")
     ax.legend(fontsize=7, loc="lower right")
     ax = axes[2]
@@ -290,9 +338,10 @@ def main(log_dir, out, label):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     meta, logs, preds = load(log_dir)
-    blocks = block_outcomes(meta, logs, preds)
+    blocks, report = exclusions(block_outcomes(meta, logs, preds))
     blocks.to_csv(out / "block_outcomes.csv", index=False)
-    res = confirmatory(blocks)
+    report.to_csv(out / "exclusions.csv", index=False)
+    res = confirmatory(blocks, report)
     res.to_csv(out / "confirmatory.csv", index=False)
     expl = exploratory(blocks, preds)
     (out / "exploratory.json").write_text(json.dumps(expl, indent=1, default=float), encoding="utf8")
@@ -313,5 +362,6 @@ if __name__ == "__main__":
     a = ap.parse_args()
     blocks, res, expl = main(a.logs, a.out, a.label)
     pd.set_option("display.width", 200)
-    print(res[["hypothesis", "mean_a", "mean_b", "diff", "ci_low", "ci_high", "test", "effect", "p", "p_holm"]].round(3))
+    print(res[["hypothesis", "mean_a", "mean_b", "diff", "ci_low", "ci_high", "test", "effect", "p", "p_holm",
+               "interpretation"]].round(3))
     print(json.dumps(expl, indent=1, default=float))

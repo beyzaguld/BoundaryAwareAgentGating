@@ -33,11 +33,30 @@ def test_confidence_mapping():
     assert np.isclose(A.conf_to_p(1), 1 / 3) and np.isclose(A.conf_to_p(5), 1.0)
 
 
+def test_interpretation_rules():
+    base = {"hypothesis": "H1", "p_holm": 0.01, "diff": -0.15, "ci_low": -0.25, "ci_high": -0.05}
+    assert A.interpret(base) == "positive"
+    assert A.interpret({**base, "diff": -0.02, "ci_low": -0.06, "ci_high": 0.02, "p_holm": 0.4}) == "negative"
+    assert A.interpret({**base, "diff": -0.08, "ci_low": -0.30, "ci_high": 0.14, "p_holm": 0.4}) == "inconclusive"
+    h2 = {"hypothesis": "H2", "p_holm": 0.01, "diff": 0.20, "ci_low": 0.08, "ci_high": 0.32}
+    assert A.interpret(h2) == "positive"
+    assert A.interpret({**h2, "diff": 0.05, "p_holm": 0.03, "ci_low": 0.01, "ci_high": 0.09}) == "negative"
+
+
+def test_exclusions_drop_incomplete_blocks():
+    blocks = pd.DataFrame({"participant": ["P1"] * 3 + ["P2"] * 3, "gate": ["B1", "C1", "C2"] * 2,
+                           "proposals_done": [12, 12, 12, 12, 7, 12], "items_answered": [6, 6, 6, 6, 6, 6]})
+    b, rep = A.exclusions(blocks)
+    assert b["complete"].tolist() == [True, True, True, True, False, True]
+    assert rep.set_index("participant")["in_H1"].to_dict() == {"P1": True, "P2": False}
+    assert rep.set_index("participant")["in_H2"].to_dict() == {"P1": True, "P2": True}
+
+
 def test_pipeline_runs_on_the_simulated_pilot():
     with tempfile.TemporaryDirectory() as tmp:
         blocks, res, expl = A.main(SIM_LOGS, tmp, "test")
         out = Path(tmp)
-        for f in ("block_outcomes.csv", "confirmatory.csv", "exploratory.json", "table_confirmatory.tex",
+        for f in ("block_outcomes.csv", "exclusions.csv", "confirmatory.csv", "exploratory.json", "table_confirmatory.tex",
                   "table_descriptives.tex", "fig_outcomes.pdf"):
             assert (out / f).exists(), f
     assert len(blocks) == 72 and set(blocks["gate"]) == {"B1", "C1", "C2"}
@@ -45,6 +64,8 @@ def test_pipeline_runs_on_the_simulated_pilot():
     assert (blocks.loc[blocks["undo"] == "no_undo", "undone"] == 0).all()
     assert (blocks.loc[blocks["gate"] == "B1", "ask_baseline"] == 1).all()
     assert list(res["hypothesis"]) == ["H1", "H2"] and (res["p_holm"] >= res["p"]).all()
+    assert set(res["interpretation"]) <= {"positive", "negative", "inconclusive"}
+    assert blocks["complete"].all()
     assert "error" not in expl["h1_glmm_c2_logodds"]
 
 
