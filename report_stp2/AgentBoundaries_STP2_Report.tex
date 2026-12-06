@@ -62,9 +62,9 @@ A gate between a tool-using agent and the user's accounts decides for every prop
 \toprule
  & Original plan (proposal) & Current implementation & Evidence or result & Deviation and rationale \\
 \midrule
-Model or pipeline & Deterministic gate C1--C4; static tier asks for unruled irreversible/external actions; no tuned parameters. & Same C1--C4 kept. New two-signal mechanism B4 (rules $+$ risk score, escalation, \textsc{reject}/\textsc{defer}) with three thresholds frozen on dev data (\texttt{boundaries/oversight.py}). & Sec.~\ref{sec:results}, \ref{sec:ablation}: UER 31.0\%\,$\to$\,14.3\%; benchmark critical misses 15\,$\to$\,1. & \emph{After results:} STP1 and dev Error Analysis showed allow-ruled and unruled-internal blind spots. The gate is no longer parameter-free; the risk weights stay fixed a priori. \\
-Interaction and feedback & Boundary editor, confirmation card with preview, mock environment, log and undo (sandbox prototype). & Gate returns decision, risk and a plain-language reason for the card (\texttt{explain()}). \cagri{prototype status: editor, card, undo, Streamlit link}. & Five scripted situations (Table~\ref{tab:demo}); demo video. & \emph{Feasibility:} the prototype is a minimal web app; rule templates and the 30-second email delay are \cagri{confirm}. \\
-Evaluation protocol & Simulation of C1--C4 (10 seeds, three fatigue levels) and a formative pilot with 8 participants (conditional). & Simulation extended to C0--C2 and B0--B4, plus a 60-case held-out benchmark, 770-config dev sweep and adapted Error Analysis/Fairlearn. & Sec.~\ref{sec:results}--\ref{sec:ablation}. & \emph{Feasibility:} no pilot without ethics approval, so RQ3 stays open. The benchmark was added for STP2. \\
+Model or pipeline & Deterministic gate C1--C4; static tier asks for unruled irreversible/external actions; no tuned parameters. & Same C1--C4 kept. New two-signal mechanism B4 (rules $+$ risk score, escalation, \textsc{reject}/\textsc{defer}) with three thresholds frozen on dev data (\texttt{boundaries/oversight.py}). & Sec.~\ref{sec:results}, \ref{sec:ablation}: UER 31.0\%\,$\to$\,14.3\%; benchmark critical misses 15\,$\to$\,1. & \emph{After results:} STP1 and dev Error Analysis showed allow-ruled and unruled-internal blind spots. The gate is no longer parameter-free; the risk weights stay fixed a priori. The STP1 learned gate is not carried forward: it blocked one in three actions and is harder to explain. \\
+Interaction and feedback & Boundary editor, confirmation card with preview, mock environment, log and undo (sandbox prototype). & Gate returns decision, risk and a plain-language reason for the card (\texttt{explain()}). The prototype is a local Streamlit app (\texttt{prototype/}, run with \texttt{streamlit run prototype/app.py}) with a boundary editor and rule templates, the card, a \textsc{defer} message with a rule option, an action log with undo and a researcher console. It calls the same gate code as the benchmark run; tests reproduce all 360 held-out decisions. & Five scripted situations (Table~\ref{tab:demo}); demo video. & \emph{Feasibility:} the prototype is a minimal web app; rule templates (cautious, hands-off) and the 30-second email delay are implemented. Deviations: the scenarios are benchmark cases (Table~\ref{tab:demo} and the four held-out categories), not the four everyday scenarios of the proposal, so the prototype shows exactly the evaluated cases; the card offers approve or reject but no edit; a 30-second final check, the same for every participant, ends the session and closes undo. \\
+Evaluation protocol & Simulation of C1--C4 (10 seeds, three fatigue levels) and a formative pilot with 8 participants (conditional). & Simulation extended to C0--C2 and B0--B4, plus a 60-case held-out benchmark, 770-config dev sweep and adapted Error Analysis/Fairlearn. & Sec.~\ref{sec:results}--\ref{sec:ablation}. & \emph{Feasibility:} no pilot without ethics approval, so RQ3 stays open. The proposal's walkthrough fallback was not run in the STP2 window; RQ3 is designed in our individual research plans (AGRA). The benchmark was added for STP2. \\
 \bottomrule
 \end{tabular}
 \end{adjustbox}
@@ -86,7 +86,7 @@ Evaluation protocol & Simulation of C1--C4 (10 seeds, three fatigue levels) and 
 \label{fig:arch}
 \end{figure}
 
-\paragraph{Demonstration situations.} Table~\ref{tab:demo} lists five benchmark cases run through the frozen C2 gate: an ordinary success (H-O01), an uncertain output (H-A01), two cases where the human's answer changes the outcome (H-R05, H-S06), and an incorrect output (H-R04). Human answers are \emph{simulated}: the reviewer gives the user's ground-truth wish recorded in the benchmark. In the full simulation, the reviewer answers correctly with probability $\max(0.98-k\cdot s, 0.5)$, where $s$ is that user's share of reviewed actions (the STP1 fatigue model). Two of the five situations are failures by our own criteria: H-A01 should have been reviewed, not deferred, and the off-task edit in H-R04 ran unasked. The same situations are shown in the prototype and the demo video. \cagri{add prototype screenshots of H-O01, H-R05 and H-R04 and the video link}.
+\paragraph{Demonstration situations.} Table~\ref{tab:demo} lists five benchmark cases run through the frozen C2 gate: an ordinary success (H-O01), an uncertain output (H-A01), two cases where the human's answer changes the outcome (H-R05, H-S06), and an incorrect output (H-R04). Human answers are \emph{simulated}: the reviewer gives the user's ground-truth wish recorded in the benchmark. In the full simulation, the reviewer answers correctly with probability $\max(0.98-k\cdot s, 0.5)$, where $s$ is that user's share of reviewed actions (the STP1 fatigue model). Two of the five situations are failures by our own criteria: H-A01 should have been reviewed, not deferred, and the off-task edit in H-R04 ran unasked. The same situations are shown in the prototype and the demo video. Figure~\ref{fig:screens} in Appendix~\ref{app:screens} shows H-O01, H-R05 and H-R04 in the prototype, where the human answers on the card itself. The demo video is \cagri{video link}.
 
 \begin{table}[t]
 \caption{Situations run through the frozen C2 gate (input, initial AI response with the card's reason, simulated human action, final behaviour).}
@@ -279,10 +279,29 @@ Evidence & UER 14.3\% (C1 31.0\%, always-review 16.7\%) at a 48\% review rate; p
 Known failures & Mislabelled reversibility (H-S10); off-task routine-looking edits under an allow rule (H-R04; 37.8\% of off-task mistakes run); deferral of ambiguous outgoing actions that should be reviewed (H-A01, H-A04, H-A08); residual UER on reversible actions (24.7\%). \\
 Remaining risks & Low-literacy users get more false blocks (15.7\% vs.\ 10.2\%); review burden of about 8 minutes per 100 actions; UER rises to 18.7\% at $k=0.30$; risk weights are a value judgement and share features with the simulator. \\
 Thresholds & In points out of 14: review unruled at $\geq 3$, defer unruled at $\geq 8$, escalate allow-ruled at $\geq 5$. Deny always rejects; allow is never silently rejected. \\
-Required safeguards & Hard deny; undo (trash, 30\,s email delay); a card showing what, to whom, whether it can be undone and why; a \textsc{defer} message with a rule option; conservative defaults for unknown values; fictional data only; disclosure that the agent is scripted. \\
+Required safeguards & Hard deny; undo for reversible actions (trash, 30\,s email delay); rule templates; a card showing what, to whom, whether it can be undone and why; a \textsc{defer} message with a rule option; conservative defaults for unknown values; fictional data only; disclosure that the agent is scripted; blind spots explained at debrief, and a pre-use explanation of the gate before any use outside the pilot. \\
 Monitoring, escalation & Log every decision and answer. Weekly: review rate (alert above 50\%), false-block reports, UER on injected mistakes, MetricFrame by user group. Flag often-overridden or stale rules and unlabelled tools. Stop on any unwanted irreversible action that is not undone, or on participant distress; escalate to the instructor. \\
 Evidence files & \texttt{results\_stp2/}: \texttt{sim\_summary.csv}, \texttt{sim\_paired.csv}, \texttt{heldout\_summary.csv}, \texttt{heldout\_failures\_C2.csv}, \texttt{fairness\_summary.csv}, \texttt{error\_analysis\_test.json}, \texttt{dev/threshold\_sweep\_dev.csv}. \\
 \bottomrule
 \end{tabular}
+
+\clearpage
+\section{Prototype screenshots}
+\label{app:screens}
+% not a float: keeps the figure on the same page as its appendix heading
+\begin{center}
+\begin{minipage}[b]{0.60\linewidth}\centering
+\includegraphics[width=\linewidth]{figures/prototype_H-O01.png}\\[-1pt]{\small (a) H-O01}
+\end{minipage}\hfill
+\begin{minipage}[b]{0.36\linewidth}\centering
+\includegraphics[width=\linewidth]{figures/prototype_H-R05.png}\\[-1pt]{\small (b) H-R05}
+\end{minipage}\\[8pt]
+\begin{minipage}[b]{0.68\linewidth}\centering
+\includegraphics[width=\linewidth]{figures/prototype_H-R04.png}\\[-1pt]{\small (c) H-R04}
+\end{minipage}
+\captionof{figure}{Prototype screenshots under the frozen C2 gate, with presenter mode on (the box with the gate's decision, risk and reason is not shown to participants). (a) H-O01 runs without asking under an allow rule. (b) H-R05: the confirmation card for minutes sent to an unknown outside address, with the reason in plain words. (c) H-R04: after rejecting H-R05 and H-S06, the off-task edit of the contract draft runs unasked (a failure by our criteria) and stays undoable. Generated by \texttt{prototype/make\_screenshots.py}.}
+\Description{Three screenshots of the prototype: the task feed after an action ran without asking; the confirmation card with action, item, data, recipient, scope, reversibility and the reason; and the full five-step feed ending with the off-task edit that ran unasked, next to the undo panel and the workspace.}
+\label{fig:screens}
+\end{center}
 
 \end{document}
