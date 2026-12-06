@@ -9,4 +9,4 @@ Division of work follows the team plan.
 | Evaluation | B0–B4 and C0–C2 runs, threshold sweep and freeze, held-out benchmark, adapted Error Analysis and Fairlearn | Part A plan-vs-implementation checks against the proposal and STP1, the five demonstration situations in the prototype (three as screenshots), checks of the held-out separation and threshold freeze (re-run of `stp2/run_stp2.py evaluate`), Decision Card check against the RAI Impact Assessment, demo video (with Beyzagül) |
 | Writing | Report Part B and Part A experiment results, Decision Card (with Çağrı), README | Report Part A: prototype and demonstration text, Table 1 interaction row and deviations, screenshot appendix; Decision Card (with Beyzagül) |
 
-Both members reviewed all results and the final report. AI assistance (Claude) was used for coding support and language editing, as permitted for this assignment by the instructor.
+Both members reviewed all results and the final report. AI assistance was used for coding support and language editing, as permitted for this assignment by the instructor.
