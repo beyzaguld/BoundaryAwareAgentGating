@@ -129,6 +129,8 @@ below C1); H2 +0.15 (recovery, undo above no undo).
 - Recovery: linear mixed model with GATE × UNDO interaction, block position and start template,
   random intercept per participant (undo is expected to matter most when the gate lets mistakes through).
 - RQ3: Spearman ρ between a participant's C1/C2 accuracy and recovery; calibration by gate.
+- Psychometrics: Kuder–Richardson 20 of the six prediction items of each block; values below 0.60 are
+  reported as a limitation of the comprehension measure.
 
 ## 9. Revisions made after the simulated pilot
 
@@ -149,7 +151,12 @@ below C1); H2 +0.15 (recovery, undo above no undo).
   participant is replaced by a new one with the same schedule row. Every exclusion is reported with its reason.
 - Approvals required before recruitment: instructor approval and the university ethics committee's
   decision. Participation is voluntary and not linked to grades; withdrawal is possible at any time.
-- Mild deception: participants know the agent "may make mistakes" but not which; the debrief explains them.
+- Mild deception: participants know the agent "may make mistakes" but not which, and they are not told
+  which gate is active; the debrief explains both and offers withdrawal of the data.
+- Withdrawal: participants may withdraw their data until the analysis starts; a withdrawn participant is
+  replaced by a new one with the same schedule row, as for exclusions.
+- Sharing: only anonymised interaction logs and answers are shared (reproducibility package), as stated
+  in the consent text.
 
 ## 11. Deviations
 

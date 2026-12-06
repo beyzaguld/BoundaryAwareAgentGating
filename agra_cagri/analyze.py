@@ -28,7 +28,7 @@ Exclusions (exclusions()): a block counts only if all 12 proposals and all 6 ite
 H1 needs complete C1 and C2 blocks, H2 needs at least two complete blocks.
 Exploratory: item-level Bayesian logistic mixed model for H1 (crossed random intercepts for
 participant and item; block position and start template as covariates), gate x undo linear
-mixed model for recovery (same covariates), Spearman rho between
+mixed model for recovery (same covariates), KR-20 of the six items per block, Spearman rho between
 comprehension and recovery, AUROC2 of confidence (type-2 sensitivity).
 """
 import argparse
@@ -104,6 +104,18 @@ def block_outcomes(meta, logs, preds):
             "proposals_done": len(lg), "items_answered": len(p),
         })
     return pd.DataFrame(rows)
+
+
+def kr20(preds):
+    """Kuder-Richardson 20 of the six items of each block (participants x items, 0/1)."""
+    out = {}
+    for b, g in preds.groupby("block"):
+        m = g.pivot_table(index="participant", columns="item", values="is_correct", aggfunc="first").astype(float)
+        k = m.shape[1]
+        var_total = m.sum(axis=1).var(ddof=1)
+        pq = (m.mean() * (1 - m.mean())).sum()
+        out[b] = float(k / (k - 1) * (1 - pq / var_total)) if var_total > 0 else float("nan")
+    return out
 
 
 def auroc2(preds):
@@ -246,6 +258,7 @@ def exploratory(blocks, preds):
         recovered=("human_recovery", "mean"))
     rho, p = stats.spearmanr(per_p["comprehension"], per_p["recovered"], nan_policy="omit")
     out["rq3_spearman"] = {"rho": float(rho), "p": float(p), "n": len(per_p)}
+    out["kr20_by_block"] = kr20(preds)
     a2 = auroc2(preds)
     out["auroc2"] = {"mean": float(a2.mean()), "n_defined": int(a2.notna().sum())}
     return out
@@ -256,8 +269,17 @@ def describe(blocks):
     cols = ["accuracy", "balanced_acc", "ask_baseline", "confidence_p", "overconfidence", "brier",
             "recovered", "human_recovery", "uer", "reviews"]
     by_gate = blocks.groupby("gate")[cols].agg(["mean", "std"])
-    by_undo = blocks.groupby(["undo", "gate"])[["recovered", "human_recovery", "undone", "missed", "undo_s"]].mean()
+    by_undo = blocks.groupby(["undo", "gate"])[["accuracy", "human_recovery", "recovered", "caught", "undone",
+                                                 "missed", "undo_s", "reviews"]].agg(["mean", "std"])
     return by_gate, by_undo
+
+
+def fmt_signed(x):
+    return f"${x:+.3f}$"
+
+
+def fmt_effect(name, value):
+    return f"${'d_z' if name == 'dz' else name} = {value:.2f}$"
 
 
 def fmt_p(p):
@@ -269,9 +291,10 @@ def latex_tables(res, by_gate, by_undo, label, out):
              r"Hypothesis & Comparison & $M_a$ & $M_b$ & Diff. & 95\% CI & Test & Effect & $p_\text{Holm}$ & Reading \\",
              r"\midrule"]
     for _, r in res.iterrows():
-        lines.append(f"{r['hypothesis']} ({r['outcome']}) & {r['comparison']} & {r['mean_a']:.3f} & {r['mean_b']:.3f} & "
-                     f"{r['diff']:+.3f} & [{r['ci_low']:+.3f}, {r['ci_high']:+.3f}] & {r['test']} & "
-                     f"{r['effect_name']} = {r['effect']:.2f} & {fmt_p(r['p_holm'])} & {r['interpretation']} \\\\")
+        lines.append(f"{r['hypothesis']} ({r['outcome']}) & {r['comparison'].replace(' - ', ' $-$ ')} & "
+                     f"{r['mean_a']:.3f} & {r['mean_b']:.3f} & {fmt_signed(r['diff'])} & "
+                     f"[{fmt_signed(r['ci_low'])}, {fmt_signed(r['ci_high'])}] & {r['test']} & "
+                     f"{fmt_effect(r['effect_name'], r['effect'])} & {fmt_p(r['p_holm'])} & {r['interpretation']} \\\\")
     lines += [r"\bottomrule", r"\end{tabular}"]
     (out / "table_confirmatory.tex").write_text(f"% {label}\n" + "\n".join(lines) + "\n", encoding="utf8")
     lines = [r"\begin{tabular}{lrrrrrr}", r"\toprule",
