@@ -1,8 +1,8 @@
 """Scenarios and rule templates for the prototype, built from the STP2 benchmark.
 
 A scenario is an ordered list of benchmark cases that the scripted agent proposes one by one.
-The demo scenario is the five situations in the STP2 report (Table 2); the video focuses on
-H-O01, H-R05 and H-R04.
+The demo scenario is the five situations in the STP2 report (Table 2); the demo video
+shows all five.
 
 Rules are kept per (tool, data category) pair as "tool|category" -> allow | ask | deny | none |
 per-case. "per-case" exists only in the benchmark template: some pairs carry different rules in
