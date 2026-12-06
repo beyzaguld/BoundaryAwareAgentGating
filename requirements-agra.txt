@@ -1,0 +1,2 @@
+-r requirements-prototype.txt
+statsmodels==0.14.1
